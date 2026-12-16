@@ -332,6 +332,7 @@ def main():
         from .media import WindowsMedia
         from .routing import WindowsRouter
         from .windows import WindowsMixer
+        from .windows_desktop import WindowsDesktop
 
         print("PortAudio:", sounddevice.get_portaudio_version())
         mixer = WindowsMixer()
@@ -339,7 +340,8 @@ def main():
             mixer
         )  # Import the packaged routing/WinRT dependencies without changing state.
         WindowsMedia()  # Load the frozen WinRT projections without sending a pause command.
-        print("Core Audio, routing, and media control modules imported successfully")
+        WindowsDesktop()  # Load the frozen window control dependencies without moving windows.
+        print("Core Audio, routing, media, and desktop control modules imported successfully")
         from .tray import TrayIcon
 
         tray = TrayIcon(lambda: None, lambda: None)
