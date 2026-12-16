@@ -38,15 +38,16 @@
       </fieldset>
       <p id="device-status" class="hint" role="status" hidden>Switching host audio…</p>
       <button id="start" class="primary wide">Start broadcast</button>
+      <div id="now-playing" class="now-playing" role="group" aria-label="Host media" hidden>
+        <img id="media-artwork" alt="" width="56" height="56" hidden>
+        <div class="media-details"><span class="hint">Host media</span><strong id="media-title"></strong><span id="media-artist" class="hint"></span></div>
+        <button id="media-playback" class="secondary">Pause</button>
+      </div>
+      <p id="media-hint" class="hint" hidden>Host media appears here when Windows reports a player.</p>
       <div id="live-controls" hidden>
         <div class="live-banner"><span class="live-dot"></span> LIVE · Two-way audio</div>
         <div class="button-grid"><button id="mic-toggle" aria-pressed="false">Mute my microphone</button><button id="listen-toggle" class="secondary" aria-pressed="false">Mute my listening</button></div>
         <button id="host-mic-toggle" class="secondary wide" aria-pressed="true">Turn host microphone off</button>
-        <div id="now-playing" class="now-playing" role="group" aria-label="Host media" hidden>
-          <img id="media-artwork" alt="" width="56" height="56" hidden>
-          <div class="media-details"><span class="hint">Host media</span><strong id="media-title"></strong><span id="media-artist" class="hint"></span></div>
-          <button id="media-playback" class="secondary">Pause</button>
-        </div>
         <button id="mute-apps" class="secondary wide">Mute host applications</button>
         <button id="pause-and-mute-apps" class="secondary wide">Pause and mute host applications</button>
         <p id="media-status" class="hint" role="status" hidden></p>

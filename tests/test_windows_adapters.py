@@ -100,17 +100,31 @@ async def test_windows_media_pause(status, can_pause, owned, accepted, expected_
             playback_status=status, controls=SimpleNamespace(is_pause_enabled=can_pause)
         )
         player = SimpleNamespace(get_playback_info=lambda: playback, try_pause_async=pause)
-        return SimpleNamespace(get_current_session=lambda: player if status else None)
+        return SimpleNamespace(
+            get_current_session=lambda: player if status else None, get_sessions=lambda: []
+        )
 
     media = WindowsMedia.__new__(WindowsMedia)
     media.request_manager = manager
-    media.playing = "playing"
+    media.playing, media.paused = "playing", "paused"
     if expected_error:
         with pytest.raises(ValueError, match=expected_error):
             await media.pause(lambda: owned)
     else:
         await media.pause(lambda: owned)
     assert len(calls) == requests
+
+
+def test_windows_media_falls_back_when_the_current_player_is_stopped():
+    stopped = SimpleNamespace(get_playback_info=lambda: SimpleNamespace(playback_status="stopped"))
+    playing = SimpleNamespace(get_playback_info=lambda: SimpleNamespace(playback_status="playing"))
+    manager = SimpleNamespace(
+        get_current_session=lambda: stopped, get_sessions=lambda: [stopped, playing]
+    )
+    media = WindowsMedia.__new__(WindowsMedia)
+    media.playing, media.paused = "playing", "paused"
+    player, _ = media.select_player(manager)
+    assert player is playing
 
 
 async def test_windows_media_resumes_only_the_player_it_paused():

@@ -122,11 +122,12 @@ async def test_second_controller_cannot_control_or_disconnect_first(host):
     await first.send_json(dict(type="start"))
     await first.receive_json(timeout=2)
     second = await connect(host)
+    await second.send_json(dict(type="now_playing"))
+    assert await second.receive_json(timeout=2) == dict(type="now_playing", media=None)
     for action in [
         dict(type="start"),
         dict(type="mute_all"),
         dict(type="pause_media"),
-        dict(type="now_playing"),
         dict(type="playback", id="other", paused=False),
         dict(type="pause_and_mute_apps"),
         dict(type="end"),
@@ -189,16 +190,26 @@ async def test_pause_media_is_independent_of_mixer_and_does_not_resume_on_end(ho
         assert not state.media.playing
 
 
-async def test_media_artwork_requires_current_broadcast_capability(host):
+async def test_media_artwork_requires_current_capability(host):
     server, client, _, _ = host
     media = server.app[SESSION].media
     media.artwork = ("image/png", b"\x89PNG\r\n\x1a\nartwork")
     url = server.make_url("/api/media-artwork")
 
     async with await connect(host) as ws:
+        await ws.send_json(dict(type="now_playing"))
+        idle_media = (await ws.receive_json(timeout=2))["media"]
+        assert idle_media["title"] == "Demo track" and idle_media["id"] is None
+        idle_headers = {"X-Media-Artwork": idle_media["artwork"]}
+        assert (await client.get(url, headers=idle_headers)).status == 200
+        await ws.send_json(dict(type="playback", id="fake", paused=True))
+        assert (await ws.receive_json(timeout=2))["type"] == "error"
+        assert media.playing
+
         await ws.send_json(dict(type="start"))
         await ws.receive_json(timeout=2)
         assert (await client.get(url)).status == 404
+        assert (await client.get(url, headers=idle_headers)).status == 404
         await ws.send_json(dict(type="now_playing"))
         key = (await ws.receive_json(timeout=2))["media"]["artwork"]
         headers = {"X-Media-Artwork": key}

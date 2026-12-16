@@ -22,6 +22,7 @@ class WindowsMedia:
     def __init__(self):
         # PyWinRT resolves IAsyncOperation return types through this projection.
         import winrt.windows.foundation  # noqa: F401
+        import winrt.windows.foundation.collections  # noqa: F401
         from winrt.windows.media.control import (
             GlobalSystemMediaTransportControlsSessionManager,
             GlobalSystemMediaTransportControlsSessionPlaybackStatus,
@@ -52,18 +53,27 @@ class WindowsMedia:
             return content_type, data
         return None
 
+    def select_player(self, manager):
+        current = manager.get_current_session()
+        if current is not None:
+            info = current.get_playback_info()
+            if info is not None and info.playback_status in (self.playing, self.paused):
+                return current, info
+        for player in manager.get_sessions():
+            info = player.get_playback_info()
+            if info is not None and info.playback_status == self.playing:
+                return player, info
+        return None
+
     async def now_playing(self):
-        manager = await self.request_manager()
-        player = manager.get_current_session()
-        if player is None:
+        selection = self.select_player(await self.request_manager())
+        if selection is None:
             return None
+        player, info = selection
         try:
             properties = await player.try_get_media_properties_async()
         except OSError:
             properties = None
-        info = player.get_playback_info()
-        if info is None or info.playback_status not in (self.playing, self.paused):
-            return None
         playing = info.playback_status == self.playing
         controls = info.controls
         details = dict(
@@ -81,9 +91,10 @@ class WindowsMedia:
         manager = await self.request_manager()
         if not still_owned():
             raise ValueError("The broadcast ended before the pause request could be sent.")
-        player = manager.get_current_session()
-        if player is None:
+        selection = self.select_player(manager)
+        if selection is None:
             raise ValueError("Windows has no current media player to pause.")
+        player, _ = selection
         await self.pause_player(player)
         return player
 

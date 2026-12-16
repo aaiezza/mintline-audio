@@ -162,12 +162,8 @@ async def get_state(request):
 async def media_artwork(request):
     session = request.app[SESSION]
     artwork = session.media_artwork
-    # This per-broadcast capability is only sent to the owning controller.
-    if (
-        not session.active
-        or artwork is None
-        or request.headers.get("X-Media-Artwork") != artwork[0]
-    ):
+    # This short-lived capability is issued only over an authorized WebSocket.
+    if artwork is None or request.headers.get("X-Media-Artwork") != artwork[0]:
         raise web.HTTPNotFound()
     return web.Response(body=artwork[2], content_type=artwork[1])
 
@@ -219,7 +215,7 @@ async def capture_sender(ws, stream):
 
 async def send_now_playing(ws, session):
     media = await session.now_playing(ws)
-    if session.owner is ws and not ws.closed:
+    if not ws.closed:
         with contextlib.suppress(ConnectionError):
             await ws.send_json(dict(type="now_playing", media=media))
 
@@ -306,7 +302,7 @@ async def websocket(request):
                     continue
                 elif action == "state":
                     pass
-                elif action == "now_playing" and session.owner is ws:
+                elif action == "now_playing":
                     if media_query is None or media_query.done():
                         media_query = asyncio.create_task(send_now_playing(ws, session))
                     continue

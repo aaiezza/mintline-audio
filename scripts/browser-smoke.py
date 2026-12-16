@@ -1,6 +1,7 @@
 """Optional real-browser test: pip install -e '.[browser]' && playwright install chromium."""
 
 import asyncio
+import re
 import ssl
 import tempfile
 from base64 import b64encode
@@ -76,6 +77,10 @@ async def main():
             await page.locator("#token").fill(token)
             await page.locator("#pair-button").click()
             await page.locator("#start").wait_for(state="visible")
+            await expect(page.locator("#app-version")).to_have_text(re.compile(r"Mintline Audio v.+"))
+            await expect(page.locator("#media-title")).to_have_text("Demo track")
+            await expect(page.locator("#media-artwork")).to_be_visible()
+            await expect(page.locator("#media-playback")).to_be_disabled()
             await page.get_by_label("Default mixer output").select_option("output:headphones")
             assert page.url == url
             assert not await page.evaluate("sessionStorage.getItem('mintline-audio-key')")

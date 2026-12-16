@@ -70,7 +70,7 @@ function deviceOptions(state) {
 }
 
 function renderState(state) {
-  const broadcastStarted = state.owned && !live;
+  const refreshMedia = !lastState || state.owned !== live || state.active !== lastState.active;
   lastState = state;
   const undoBoth = state.mediaPaused || state.appsMuted;
   muteAppsButton.textContent = state.appsMuted ? 'Unmute host applications' : 'Mute host applications';
@@ -94,7 +94,8 @@ function renderState(state) {
   $('session-description').textContent = live ? 'Choose host devices or mute either microphone during this session.' : state.active ? 'Another controller is broadcasting. Refresh the host list after it disconnects.' : 'Choose host devices and which microphones to turn on at start.';
   deviceOptions(state);
   renderMixer(state);
-  if (broadcastStarted) command({type: 'now_playing'});
+  updatePlaybackButton();
+  if (refreshMedia) command({type: 'now_playing'});
   if (state.simulated && $('notice').hidden) notice('Simulation mode: audio is looped back.');
 }
 
@@ -104,8 +105,17 @@ function renderNowPlaying(item) {
   $('media-title').textContent = item ? (item.title || 'Media on Windows') : '';
   $('media-artist').textContent = item?.artist || '';
   playbackButton.textContent = item?.playing ? 'Pause' : 'Play';
-  playbackButton.disabled = pauseAndMuteButton.disabled || !item?.canToggle;
+  updatePlaybackButton();
   void loadMediaArtwork(item?.artwork ?? null);
+}
+
+function updatePlaybackButton() {
+  playbackButton.disabled = !live || !nowPlaying?.id || !nowPlaying.canToggle || pauseAndMuteButton.disabled;
+  const hint = $('media-hint');
+  hint.hidden = Boolean(nowPlaying) && live;
+  hint.textContent = nowPlaying ? 'Start a broadcast to control playback.' :
+    lastState?.active && !live ? 'Another controller is broadcasting.' :
+      'Host media appears here when Windows reports a player.';
 }
 
 function clearMediaArtwork() {
@@ -171,6 +181,7 @@ async function releaseAudio() {
 function disconnected(message) {
   clearInterval(heartbeat);
   heartbeat = null;
+  lastState = null;
   releaseAudio();
   $('status').textContent = 'Offline';
   $('pair-section').hidden = false;
@@ -255,14 +266,14 @@ async function pair(token, restoring = false) {
             }
             if (current.readyState === WebSocket.OPEN) {
               current.send(JSON.stringify({type: 'ping'}));
-              if (live && !ending) current.send(JSON.stringify({type: 'now_playing'}));
+              if (!ending) current.send(JSON.stringify({type: 'now_playing'}));
             }
           }, 3000);
         }
       } else if (message.type === 'pong') {
         lastPong = Date.now();
       } else if (message.type === 'now_playing') {
-        if (live && !ending) renderNowPlaying(message.media);
+        if (!ending) renderNowPlaying(message.media);
       } else if (message.type === 'media_pause') {
         setHostAppButtonsDisabled(false);
         playbackButton.disabled = true;
@@ -289,6 +300,7 @@ async function pair(token, restoring = false) {
         await releaseAudio();
         notice(message.errors.length ? `Restoration needs attention on Windows: ${message.errors.join('; ')}` : 'Session ended. Volume levels restored.');
         send({type: 'state'});
+        send({type: 'now_playing'});
       }
     };
     current.onclose = () => {
@@ -447,9 +459,9 @@ muteAppsButton.onclick = () => {
   if (live && !ending && command({type: 'mute_apps', muted: !lastState.appsMuted})) mediaStatus.hidden = true;
 };
 function setHostAppButtonsDisabled(disabled) {
-  playbackButton.disabled = disabled || !nowPlaying?.canToggle;
   muteAppsButton.disabled = disabled;
   pauseAndMuteButton.disabled = disabled;
+  updatePlaybackButton();
 }
 function requestMediaPause(request, pendingMessage) {
   if (!live || ending || !command(request)) return;
@@ -469,7 +481,7 @@ $('refresh-mixer').onclick = () => command({type: 'state'});
 async function refresh() {
   if (socket?.readyState === WebSocket.OPEN) {
     command({type: 'state'});
-    if (live && !ending) command({type: 'now_playing'});
+    if (!ending) command({type: 'now_playing'});
   }
   await loadServers();
 }

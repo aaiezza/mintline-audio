@@ -109,6 +109,7 @@ class Session:
             {item["id"]: item for item in self.router.snapshot()} if self.router else {}
         )
         self._remember(self.mixer.controls())
+        self.media_artwork = None
         self.owner = owner
         self.idle.clear()
         self.stream = AudioStream(self.simulated)
@@ -166,22 +167,25 @@ class Session:
             ) from None
 
     async def now_playing(self, owner):
-        if self.owner is not owner or self.media is None:
+        broadcast_owner = self.owner
+        if self.media is None or (broadcast_owner is not None and broadcast_owner is not owner):
             return None
         try:
             async with asyncio.timeout(3):
                 item = await self.media.now_playing()
         except (OSError, RuntimeError):
             item = None
-        if self.owner is not owner:
+        if self.owner is not broadcast_owner:
             return None
         self.current_media = None
         if item is None:
             self.media_artwork = None
             return None
         player, details, artwork = item
-        identifier = uuid4().hex
-        self.current_media = (identifier, player)
+        identifier = None
+        if broadcast_owner is owner:
+            identifier = uuid4().hex
+            self.current_media = (identifier, player)
         if artwork is None:
             self.media_artwork = None
         elif self.media_artwork is None or self.media_artwork[1:] != artwork:
