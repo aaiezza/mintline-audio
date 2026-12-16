@@ -50,7 +50,8 @@ async def test_windows_desktop_restores_visible_normal_and_maximized_windows(mon
         desktop = WindowsDesktop()
         normal, maximized, previously_minimized = windows
         original_rect = win32gui.GetWindowPlacement(normal)[4]
-        assert win32gui.IsZoomed(maximized) and win32gui.IsIconic(previously_minimized)
+        assert win32gui.GetWindowPlacement(maximized)[1] == win32con.SW_SHOWMAXIMIZED
+        assert win32gui.IsIconic(previously_minimized)
 
         async def change(shown):
             task = asyncio.create_task(asyncio.to_thread(desktop.set_shown, shown, lambda: True))
@@ -65,9 +66,10 @@ async def test_windows_desktop_restores_visible_normal_and_maximized_windows(mon
         assert win32gui.IsIconic(normal) and win32gui.IsIconic(maximized)
         await change(False)
         assert not desktop.is_shown()
-        assert not win32gui.IsIconic(normal) and not win32gui.IsZoomed(normal)
-        assert win32gui.GetWindowPlacement(normal)[4] == original_rect
-        assert win32gui.IsZoomed(maximized)
+        normal_placement = win32gui.GetWindowPlacement(normal)
+        assert normal_placement[1] == win32con.SW_SHOWNORMAL
+        assert normal_placement[4] == original_rect
+        assert win32gui.GetWindowPlacement(maximized)[1] == win32con.SW_SHOWMAXIMIZED
         assert win32gui.IsIconic(previously_minimized)
     finally:
         for hwnd in windows:
