@@ -197,9 +197,11 @@ same Windows PC address selected in Setup.
 
 ### The host media card is missing
 
-The **Host media** card appears after **Start broadcast** when Windows reports a playing
-or paused session. Start playback in an app that appears in Windows media controls.
-After upgrading, close and reopen the iPhone Home Screen app to load the updated page.
+After pairing, **Host media** appears when Windows reports a playing or paused session.
+Start a broadcast to use **Play** and **Pause**. If the card cannot control playback,
+use **Pause host media** in the broadcast controls. It asks Windows to pause the
+current player and reports if Windows cannot do so. After upgrading, close and reopen
+the iPhone Home Screen app and check the version at the bottom.
 
 ## iPhone setup
 
@@ -220,11 +222,13 @@ See [MDN's microphone security requirements](https://developer.mozilla.org/en-US
 5. Enter the pairing key and press **Pair with host**, then **Start broadcast**.
    Allow Safari's microphone prompt. Host authorization cannot pre-grant iPhone permissions.
 
-During a broadcast, **Host media** shows the Windows player’s title, artist, and album
-art or video thumbnail when available. Use **Play** or **Pause** to control the player
-shown. **Mute host applications** changes to **Unmute host
-applications** after it mutes the apps. Unmuting restores only the mutes that the
-button applied and keeps current volume levels.
+When Windows reports a player, **Host media** shows the title, artist, and album art
+or video thumbnail when available. Start a broadcast to use **Play** or **Pause**.
+The **Pause host media** fallback changes to **Resume host media** after it pauses
+a player. It leaves application mute settings untouched.
+
+**Mute host applications** changes to **Unmute host applications** after it mutes the
+apps. Unmuting restores the mutes that the button applied and keeps current volumes.
 
 Use **Pause and mute host applications** to do both in one tap. Tap it again to restore
 whichever changes are active. If the player cannot pause, the apps still mute and the
