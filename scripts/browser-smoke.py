@@ -68,6 +68,12 @@ async def main():
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             await page.goto(url)
+            assert await page.evaluate("""async () => {
+              const glyph = document.querySelector('#refresh .control-icon');
+              const style = getComputedStyle(glyph, '::before');
+              const fonts = await document.fonts.load(style.font, style.content.slice(1, -1));
+              return fonts.some(font => font.status === 'loaded');
+            }""")
             network_hint = "Are you on the same network as the host?"
             await page.route("**/api/servers", lambda route: route.abort())
             await page.locator("#refresh").click()
@@ -149,12 +155,21 @@ async def main():
             assert await page.locator(".host-app-controls").evaluate(
                 "row => row.children[0].offsetTop === row.children[1].offsetTop"
             )
-            await expect(page.locator("#mic-toggle")).to_have_text("Unmute my microphone")
+            await expect(page.locator("#mic-toggle")).to_have_attribute(
+                "aria-label", "Unmute my microphone"
+            )
+            await expect(page.locator("#mic-toggle .control-icon")).to_have_attribute(
+                "data-icon", "mic-off"
+            )
             await page.locator("#host-mic-toggle").click()
-            await expect(page.locator("#host-mic-toggle")).to_have_text("Turn host microphone off")
+            await expect(page.locator("#host-mic-toggle")).to_have_attribute(
+                "aria-label", "Turn host microphone off"
+            )
             assert app[SESSION].host_mic_enabled
             await page.locator("#mic-toggle").click()
-            await expect(page.locator("#mic-toggle")).to_have_text("Mute my microphone")
+            await expect(page.locator("#mic-toggle")).to_have_attribute(
+                "aria-label", "Mute my microphone"
+            )
             assert (
                 await page.locator('[data-group="output:headphones"]').get_attribute("open")
                 is not None
@@ -207,12 +222,17 @@ async def main():
             assert mixer.values["app:demo"]["muted"]
             assert not mixer.values["output:demo"]["muted"]
             await page.get_by_role("button", name="Unmute host applications", exact=True).click()
-            await expect(page.locator("#mute-apps")).to_have_text("Mute host applications")
+            await expect(page.locator("#mute-apps")).to_have_attribute(
+                "aria-label", "Mute host applications"
+            )
             assert not mixer.values["app:demo"]["muted"]
             await page.locator("#mic-toggle").click()
             assert await page.locator("#mic-toggle").get_attribute("aria-pressed") == "true"
             await page.locator("#listen-toggle").click()
             assert await page.locator("#listen-toggle").get_attribute("aria-pressed") == "true"
+            await expect(page.locator("#listen-toggle .control-icon")).to_have_attribute(
+                "data-icon", "headphone-off"
+            )
             screenshot = Path(tempfile.gettempdir()) / "mintline-audio-client.png"
             await page.screenshot(path=str(screenshot), full_page=True)
             await page.locator("#end").click()

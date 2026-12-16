@@ -1,3 +1,4 @@
+import {icon, setButton} from './icons.js';
 import {mixerView} from './mixer-view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,6 +11,10 @@ const muteAppsButton = $('mute-apps');
 const pauseAndMuteButton = $('pause-and-mute-apps');
 const mediaStatus = $('media-status');
 const desktopButton = $('desktop-toggle');
+const startButton = $('start');
+const micButton = $('mic-toggle');
+const listenButton = $('listen-toggle');
+const hostMicButton = $('host-mic-toggle');
 const networkHint = 'Are you on the same network as the host? Check that Mintline Audio is running on Windows.';
 const hostConnectionError = `Could not reach the host. ${networkHint}`;
 const hostListError = `Could not load the host list. ${networkHint}`;
@@ -67,24 +72,31 @@ function deviceOptions(state) {
     select.disabled = starting || switching || (state.active && !state.owned);
   }
   $('device-status').hidden = !switching;
-  $('host-mic-toggle').disabled = switching || ending;
-  $('host-mic-toggle').textContent = hostMicEnabled ? 'Turn host microphone off' : 'Turn host microphone on';
-  $('host-mic-toggle').setAttribute('aria-pressed', String(hostMicEnabled));
+  hostMicButton.disabled = switching || ending;
+  setButton(hostMicButton, hostMicEnabled ? 'mic' : 'mic-off', 'Host mic',
+    hostMicEnabled ? 'Turn host microphone off' : 'Turn host microphone on');
+  hostMicButton.setAttribute('aria-pressed', String(hostMicEnabled));
 }
 
 function renderDesktop(shown) {
   desktopShown = shown;
-  desktopButton.textContent = shown ? 'Restore windows' : 'Show desktop';
+  setButton(desktopButton, shown ? 'panels-top-left' : 'monitor', shown ? 'Restore windows' : 'Show desktop');
 }
 
 function renderState(state) {
   const refreshMedia = !lastState || state.owned !== live || state.active !== lastState.active;
   lastState = state;
   const undoBoth = state.mediaPaused || state.appsMuted;
-  pauseButton.textContent = state.mediaPaused ? 'Resume host media' : 'Pause host media';
+  setButton(pauseButton, state.mediaPaused ? 'play' : 'pause',
+    state.mediaPaused ? 'Resume media' : 'Pause media',
+    state.mediaPaused ? 'Resume host media' : 'Pause host media');
   pauseButton.setAttribute('aria-pressed', String(state.mediaPaused));
-  muteAppsButton.textContent = state.appsMuted ? 'Unmute host applications' : 'Mute host applications';
-  pauseAndMuteButton.textContent = undoBoth ? 'Resume and unmute host applications' : 'Pause and mute host applications';
+  setButton(muteAppsButton, state.appsMuted ? 'volume-2' : 'volume-x',
+    state.appsMuted ? 'Unmute apps' : 'Mute apps',
+    state.appsMuted ? 'Unmute host applications' : 'Mute host applications');
+  setButton(pauseAndMuteButton, undoBoth ? 'circle-play' : 'octagon-pause',
+    undoBoth ? 'Resume + unmute apps' : 'Pause + mute apps',
+    undoBoth ? 'Resume and unmute host applications' : 'Pause and mute host applications');
   muteAppsButton.setAttribute('aria-pressed', String(state.appsMuted));
   pauseAndMuteButton.setAttribute('aria-pressed', String(undoBoth));
   live = state.owned;
@@ -98,12 +110,14 @@ function renderState(state) {
   renderDesktop(Boolean(state.desktopShown));
   $('start-audio-options').hidden = live;
   $('start-audio-options').disabled = starting;
-  $('start').hidden = live;
-  $('start').disabled = starting || state.active;
-  $('start').textContent = starting ? 'Starting broadcast…' : state.active ? 'Host is in use' : 'Start broadcast';
+  startButton.hidden = live;
+  startButton.disabled = starting || state.active;
+  setButton(startButton, 'radio', starting ? 'Starting broadcast…' : state.active ? 'Host is in use' : 'Start broadcast');
   $('forget').disabled = live || starting;
   $('status').textContent = state.simulated ? (live ? 'LIVE · DEMO' : 'DEMO') : live ? 'LIVE' : 'Paired';
-  $('session-description').textContent = live ? 'Choose host devices or mute either microphone during this session.' : state.active ? 'Another controller is broadcasting. Refresh the host list after it disconnects.' : 'Choose host devices and which microphones to turn on at start.';
+  $('session-description').hidden = live;
+  $('session-description').textContent = state.active ?
+    'Another controller is broadcasting.' : 'Choose your host devices and starting microphones.';
   deviceOptions(state);
   renderMixer(state);
   updatePlaybackButton();
@@ -116,7 +130,7 @@ function renderNowPlaying(item) {
   $('now-playing').hidden = !item;
   $('media-title').textContent = item ? (item.title || 'Media on Windows') : '';
   $('media-artist').textContent = item?.artist || '';
-  playbackButton.textContent = item?.playing ? 'Pause' : 'Play';
+  setButton(playbackButton, item?.playing ? 'pause' : 'play', item?.playing ? 'Pause' : 'Play');
   updatePlaybackButton();
   void loadMediaArtwork(item?.artwork ?? null);
 }
@@ -343,8 +357,8 @@ async function start() {
   starting = true;
   const attempt = ++audioGeneration;
   notice();
-  $('start').disabled = true;
-  $('start').textContent = 'Starting broadcast…';
+  startButton.disabled = true;
+  setButton(startButton, 'radio', 'Starting broadcast…');
   $('start-audio-options').disabled = true;
   for (const kind of ['input', 'output']) $(`${kind}-device`).disabled = true;
   const startPhoneMic = $('start-my-mic').checked;
@@ -379,8 +393,7 @@ async function start() {
     micMuted = !startPhoneMic;
     listeningMuted = false;
     updatePhoneMic();
-    $('listen-toggle').textContent = 'Mute my listening';
-    $('listen-toggle').setAttribute('aria-pressed', 'false');
+    updateListeningButton();
     if (media) attachPhoneMic();
     processor.connect(context.destination);
     context.onstatechange = () => {
@@ -417,8 +430,15 @@ function attachPhoneMic() {
 function updatePhoneMic() {
   media?.getAudioTracks().forEach((track) => { track.enabled = !micMuted; });
   processor?.port.postMessage({muted: micMuted});
-  $('mic-toggle').textContent = micMuted ? 'Unmute my microphone' : 'Mute my microphone';
-  $('mic-toggle').setAttribute('aria-pressed', String(micMuted));
+  setButton(micButton, micMuted ? 'mic-off' : 'mic', 'My mic',
+    micMuted ? 'Unmute my microphone' : 'Mute my microphone');
+  micButton.setAttribute('aria-pressed', String(micMuted));
+}
+
+function updateListeningButton() {
+  setButton(listenButton, listeningMuted ? 'headphone-off' : 'headphones', 'Listening',
+    listeningMuted ? 'Unmute my listening' : 'Mute my listening');
+  listenButton.setAttribute('aria-pressed', String(listeningMuted));
 }
 
 function command(value) {
@@ -447,20 +467,23 @@ async function loadServers() {
       const row = document.createElement('div');
       row.className = 'host';
       const info = document.createElement('div');
+      info.className = 'host-details';
       const name = document.createElement('strong');
       name.textContent = host.name;
       const address = document.createElement('small');
       address.textContent = host.url;
       info.append(name, address);
       const link = document.createElement(host.current ? 'span' : 'a');
-      link.textContent = host.current ? 'SELECTED' : 'Open →';
-      if (host.current) link.className = 'badge';
-      else {
+      if (host.current) {
+        link.className = 'badge';
+        link.textContent = 'Selected';
+      } else {
         const url = new URL(host.url);
         if (url.protocol !== 'https:') continue;
         link.href = url.href;
+        link.append('Open', icon('arrow-up-right'));
       }
-      row.append(info, link);
+      row.append(icon('server'), info, link);
       $('servers').append(row);
     }
     if ($('notice').textContent === hostListError) notice();
@@ -595,8 +618,7 @@ $('mic-toggle').onclick = async () => {
 $('listen-toggle').onclick = () => {
   listeningMuted = !listeningMuted;
   processor?.port.postMessage({listening: !listeningMuted});
-  $('listen-toggle').textContent = listeningMuted ? 'Unmute my listening' : 'Mute my listening';
-  $('listen-toggle').setAttribute('aria-pressed', String(listeningMuted));
+  updateListeningButton();
 };
 $('forget').onclick = async () => {
   clearTabKey();

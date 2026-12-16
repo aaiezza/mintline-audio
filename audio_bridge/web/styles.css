@@ -58,3 +58,88 @@ html, body { overscroll-behavior-y: none; }
 .media-details { flex: 1; min-width: 0; }
 .host-app-controls { margin: 10px 0 0; }
 .app-icon { border-radius: 12px; }
+
+@font-face {
+  font-family: "Intercom Controls";
+  src: url("/control-icons.woff2") format("woff2");
+  font-display: block;
+}
+.control-icon {
+  flex: 0 0 auto;
+  display: inline-grid;
+  width: 1em;
+  height: 1em;
+  place-items: center;
+  font: normal 18px/1 "Intercom Controls";
+}
+.with-icon, .icon-action, .field-title, .host a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.with-icon.wide { display: flex; }
+.icon-action {
+  height: 44px;
+  min-height: 44px;
+  width: 44px;
+  padding: 0;
+}
+.field-title { justify-content: flex-start; }
+.field-title .control-icon, .host > .control-icon, #mixer summary .control-icon { color: var(--accent); }
+.field-title .control-icon, .host a .control-icon, #mixer summary .control-icon { font-size: 15px; }
+.host-details { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.host a { flex: 0 0 auto; }
+.audio-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.audio-controls .with-icon {
+  flex-direction: column;
+  min-height: 68px;
+  padding: 8px 4px;
+  background: #203349;
+  color: var(--text);
+  border: 1px solid #3d536d;
+}
+.audio-controls .control-icon { font-size: 23px; color: var(--accent); }
+.audio-controls [data-icon="mic-off"],
+.audio-controls [data-icon="headphone-off"] { color: var(--sub); }
+.host-tools { margin-top: 10px; }
+#desktop-toggle[hidden] + #mute-all { grid-column: 1 / -1; }
+.media-placeholder {
+  display: grid;
+  flex: 0 0 42px;
+  height: 42px;
+  place-items: center;
+  border-radius: 8px;
+  background: #26394e;
+  color: var(--accent);
+}
+#media-artwork:not([hidden]) + .media-placeholder { display: none; }
+#mixer summary .control-icon { margin: 0 7px 0 3px; vertical-align: -2px; }
+.mixer-heading .icon-action { min-width: 44px; }
+
+/* Lucide 0.468.0 glyphs included in the local font subset. */
+[data-icon="radio"]::before { content: "\e145"; }
+[data-icon="refresh-cw"]::before { content: "\e148"; }
+[data-icon="arrow-up-right"]::before { content: "\e051"; }
+[data-icon="key-round"]::before { content: "\e4a7"; }
+[data-icon="unlink-2"]::before { content: "\e19c"; }
+[data-icon="mic"]::before { content: "\e11b"; }
+[data-icon="mic-off"]::before { content: "\e11c"; }
+[data-icon="headphones"]::before { content: "\e0f4"; }
+[data-icon="headphone-off"]::before { content: "\e62d"; }
+[data-icon="play"]::before { content: "\e13f"; }
+[data-icon="pause"]::before { content: "\e131"; }
+[data-icon="volume-2"]::before { content: "\e1aa"; }
+[data-icon="volume-x"]::before { content: "\e1ab"; }
+[data-icon="volume-off"]::before { content: "\e62a"; }
+[data-icon="monitor"]::before { content: "\e120"; }
+[data-icon="panels-top-left"]::before { content: "\e12f"; }
+[data-icon="undo-2"]::before { content: "\e2a0"; }
+[data-icon="log-out"]::before { content: "\e111"; }
+[data-icon="layout-grid"]::before { content: "\e104"; }
+[data-icon="route"]::before { content: "\e542"; }
+[data-icon="speaker"]::before { content: "\e169"; }
+[data-icon="music-2"]::before { content: "\e34d"; }
+[data-icon="server"]::before { content: "\e156"; }
+[data-icon="octagon-pause"]::before { content: "\e21a"; }
+[data-icon="circle-play"]::before { content: "\e085"; }

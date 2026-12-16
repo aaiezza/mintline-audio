@@ -73,9 +73,9 @@ Installer/service additions (the CI smoke test covers service registration, not 
     media controls. Start a broadcast and check for its title and any supplied artwork.
     Switch media and check that the artwork updates. Use **Pause** and **Play** to verify
     playback controls. Disconnect while paused and verify playback stays paused.
-    Resume locally, start a new broadcast, and choose **Pause and mute host applications**.
+    Resume locally, start a new broadcast, and choose **Pause + mute apps**.
     Verify the player pauses, app audio is muted, and intercom playback can still be heard.
-    Tap **Resume and unmute host applications**. Check playback resumes and apps already
+    Tap **Resume + unmute apps**. Check playback resumes and apps already
     muted before the toggle stay muted.
 17. **Offline launch:** open the Home Screen app on the host’s network to prepare the
     offline screen. Close the app, leave the network, then reopen it. Verify that the app

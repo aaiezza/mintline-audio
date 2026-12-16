@@ -17,52 +17,58 @@
     <header><img class="app-icon" src="/icon-192.png" width="48" height="48" alt=""><h1>Mintline Audio</h1><span id="status" role="status">Offline</span></header>
     <div id="notice" role="alert" hidden></div>
     <section aria-labelledby="hosts-title">
-      <div class="section-heading"><h2 id="hosts-title">Available hosts</h2><button id="refresh" class="subtle">Refresh</button></div>
+      <div class="section-heading"><h2 id="hosts-title">Available hosts</h2><button id="refresh" class="subtle icon-action" aria-label="Refresh hosts" title="Refresh hosts"><span class="control-icon" data-icon="refresh-cw" aria-hidden="true"></span></button></div>
       <p class="hint">Hosts discovered on this local network. Pair separately with each host.</p>
       <div id="servers"></div>
-      <form id="manual-form" class="inline-form"><label for="manual-url">Host URL</label><input id="manual-url" type="url" placeholder="https://192.168.1.25:8443" required><button class="secondary">Open</button></form>
+      <form id="manual-form" class="inline-form"><label for="manual-url">Host URL</label><input id="manual-url" type="url" placeholder="https://192.168.1.25:8443" required><button class="secondary with-icon"><span class="control-icon" data-icon="arrow-up-right" aria-hidden="true"></span><span class="button-label">Open</span></button></form>
     </section>
     <section id="pair-section" aria-labelledby="pair-title">
       <h2 id="pair-title">Authorize this controller</h2>
       <p class="hint">Find the key on the Windows Setup finish page or in Mintline Audio Pairing Keys.</p>
-      <form id="pair-form"><label for="token">Pairing key</label><input id="token" type="password" autocomplete="off" spellcheck="false" required><button id="pair-button">Pair with host</button></form>
+      <form id="pair-form"><label for="token">Pairing key</label><input id="token" type="password" autocomplete="off" spellcheck="false" required><button id="pair-button" class="with-icon"><span class="control-icon" data-icon="key-round" aria-hidden="true"></span><span class="button-label">Pair with host</span></button></form>
     </section>
     <section id="session-section" hidden aria-labelledby="session-title">
-      <div class="section-heading"><h2 id="session-title">Broadcast session</h2><button id="forget" class="subtle">Forget key</button></div>
+      <div class="section-heading"><h2 id="session-title">Broadcast session</h2><button id="forget" class="subtle with-icon"><span class="control-icon" data-icon="unlink-2" aria-hidden="true"></span><span class="button-label">Forget key</span></button></div>
       <p id="session-description" class="hint">Choose the host’s audio devices, then start a two-way session.</p>
-      <div class="device-grid"><label>Host microphone<select id="input-device"><option value="">Windows default</option></select></label><label>Host speakers<select id="output-device"><option value="">Windows default</option></select></label></div>
+      <div class="device-grid"><label><span class="field-title"><span class="control-icon" data-icon="mic" aria-hidden="true"></span>Host microphone</span><select id="input-device"><option value="">Windows default</option></select></label><label><span class="field-title"><span class="control-icon" data-icon="speaker" aria-hidden="true"></span>Host speakers</span><select id="output-device"><option value="">Windows default</option></select></label></div>
       <fieldset id="start-audio-options" class="start-audio-options">
         <legend>Microphones at start</legend>
         <label><input id="start-my-mic" type="checkbox" role="switch" checked> My microphone</label>
         <label><input id="start-host-mic" type="checkbox" role="switch" checked> Host microphone</label>
       </fieldset>
       <p id="device-status" class="hint" role="status" hidden>Switching host audio…</p>
-      <button id="start" class="primary wide">Start broadcast</button>
+      <button id="start" class="primary wide with-icon"><span class="control-icon" data-icon="radio" aria-hidden="true"></span><span class="button-label">Start broadcast</span></button>
       <div id="now-playing" class="now-playing" role="group" aria-label="Host media" hidden>
         <img id="media-artwork" alt="" width="56" height="56" hidden>
+        <span class="media-placeholder" aria-hidden="true"><span class="control-icon" data-icon="music-2" aria-hidden="true"></span></span>
         <div class="media-details"><span class="hint">Host media</span><strong id="media-title"></strong><span id="media-artist" class="hint"></span></div>
-        <button id="media-playback" class="secondary">Pause</button>
+        <button id="media-playback" class="secondary icon-action" aria-label="Pause" title="Pause"><span class="control-icon" data-icon="pause" aria-hidden="true"></span></button>
       </div>
       <p id="media-hint" class="hint" hidden>Host media appears here when Windows reports a player.</p>
       <div id="live-controls" hidden>
         <div class="live-banner"><span class="live-dot"></span> LIVE · Two-way audio</div>
-        <div class="button-grid"><button id="mic-toggle" aria-pressed="false">Mute my microphone</button><button id="listen-toggle" class="secondary" aria-pressed="false">Mute my listening</button></div>
-        <button id="host-mic-toggle" class="secondary wide" aria-pressed="true">Turn host microphone off</button>
-        <div class="button-grid host-app-controls">
-          <button id="pause-media" class="secondary" aria-pressed="false">Pause host media</button>
-          <button id="mute-apps" class="secondary">Mute host applications</button>
+        <div class="button-grid audio-controls">
+          <button id="mic-toggle" class="with-icon" aria-pressed="false" aria-label="Mute my microphone"><span class="control-icon" data-icon="mic" aria-hidden="true"></span><span class="button-label">My mic</span></button>
+          <button id="listen-toggle" class="secondary with-icon" aria-pressed="false" aria-label="Mute my listening"><span class="control-icon" data-icon="headphones" aria-hidden="true"></span><span class="button-label">Listening</span></button>
+          <button id="host-mic-toggle" class="secondary with-icon" aria-pressed="true" aria-label="Turn host microphone off"><span class="control-icon" data-icon="mic" aria-hidden="true"></span><span class="button-label">Host mic</span></button>
         </div>
-        <button id="pause-and-mute-apps" class="secondary wide">Pause and mute host applications</button>
+        <div class="button-grid host-app-controls">
+          <button id="pause-media" class="secondary with-icon" aria-pressed="false" aria-label="Pause host media"><span class="control-icon" data-icon="pause" aria-hidden="true"></span><span class="button-label">Pause media</span></button>
+          <button id="mute-apps" class="secondary with-icon" aria-label="Mute host applications"><span class="control-icon" data-icon="volume-x" aria-hidden="true"></span><span class="button-label">Mute apps</span></button>
+        </div>
+        <button id="pause-and-mute-apps" class="secondary wide with-icon" aria-label="Pause and mute host applications"><span class="control-icon" data-icon="octagon-pause" aria-hidden="true"></span><span class="button-label">Pause + mute apps</span></button>
         <p id="media-status" class="hint" role="status" hidden></p>
-        <button id="desktop-toggle" class="secondary wide" hidden>Show desktop</button>
-        <button id="mute-all" class="danger wide">Mute all host channels</button>
-        <p class="hint">Mute all includes the host’s microphone and speakers. Unmute speakers in the mixer to speak again. Mute applications keeps your broadcast audible.</p>
-        <div class="button-grid end-buttons"><button id="end" class="secondary">Disconnect &amp; restore</button><button id="end-keep" class="secondary">Disconnect &amp; keep mutes</button></div>
-        <p class="hint">Both disconnect actions restore volume levels. “Keep mutes” preserves the current mute switches.</p>
+        <div class="button-grid host-tools">
+          <button id="desktop-toggle" class="secondary with-icon" hidden><span class="control-icon" data-icon="monitor" aria-hidden="true"></span><span class="button-label">Show desktop</span></button>
+          <button id="mute-all" class="danger with-icon" aria-label="Mute all host channels"><span class="control-icon" data-icon="volume-off" aria-hidden="true"></span><span class="button-label">Mute all</span></button>
+        </div>
+        <p class="hint">Mute all includes the host mic and speakers. Mute apps keeps your broadcast audible.</p>
+        <div class="button-grid end-buttons"><button id="end" class="secondary with-icon"><span class="control-icon" data-icon="undo-2" aria-hidden="true"></span><span class="button-label">Disconnect &amp; restore</span></button><button id="end-keep" class="secondary with-icon" aria-label="Disconnect &amp; keep mutes"><span class="control-icon" data-icon="log-out" aria-hidden="true"></span><span class="button-label">Disconnect &amp; keep mutes</span></button></div>
+        <p class="hint">Both options restore volumes. Keep mutes preserves mute switches.</p>
       </div>
     </section>
     <section id="mixer-section" hidden aria-labelledby="mixer-title">
-      <div class="section-heading"><h2 id="mixer-title">Windows mixer</h2><button id="refresh-mixer" class="subtle">Refresh</button></div>
+      <div class="section-heading"><h2 id="mixer-title">Windows mixer</h2><button id="refresh-mixer" class="subtle icon-action" aria-label="Refresh mixer" title="Refresh mixer"><span class="control-icon" data-icon="refresh-cw" aria-hidden="true"></span></button></div>
       <label class="mixer-preference">Default mixer output<select id="mixer-output"><option value="">Follow host speakers</option></select></label>
       <div id="mixer"></div>
     </section>

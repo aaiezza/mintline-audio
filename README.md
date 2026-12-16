@@ -94,9 +94,9 @@ opening the Windows mic. The live session has separate controls for both microph
 
    The service should show **Running** and **Automatic**, with the listener on the host IP.
 2. Pair, select the intended host microphone and speakers, and start a broadcast.
-   For **Windows → iPhone**, press **Mute my microphone** on the phone. Speak near the
-   Windows mic and listen on the iPhone, preferably with headphones.
-3. For **iPhone → Windows**, unmute the phone mic and press **Mute my listening**.
+   For **Windows → iPhone**, tap **My mic** until its icon is crossed out. Speak near
+   the Windows mic and listen on the iPhone, preferably with headphones.
+3. For **iPhone → Windows**, turn **My mic** on and mute **Listening**.
    Speak into the phone and listen at the PC. Keep the devices apart to avoid feedback.
 4. Disconnect and verify that the tray tooltip shows audio idle. Windows removes its
    microphone icon when no application is using the microphone.
@@ -198,7 +198,7 @@ same Windows PC address selected in Setup.
 ### The host media card is missing
 
 After pairing, **Host media** appears when Windows reports a playing or paused session.
-Start a broadcast to use **Play** and **Pause**. **Pause host media** is always
+Start a broadcast to use **Play** and **Pause**. **Pause media** is always
 available in the broadcast controls. It asks Windows to pause the
 current player and reports if Windows cannot do so. After upgrading, close and reopen
 the iPhone Home Screen app and check the version at the bottom.
@@ -224,13 +224,13 @@ See [MDN's microphone security requirements](https://developer.mozilla.org/en-US
 
 When Windows reports a player, **Host media** shows the title, artist, and album art
 or video thumbnail when available. Start a broadcast to use **Play** or **Pause**.
-The separate **Pause host media** button changes to **Resume host media** after it pauses
+The separate **Pause media** button changes to **Resume media** after it pauses
 a player. It leaves application mute settings untouched.
 
-**Mute host applications** changes to **Unmute host applications** after it mutes the
+**Mute apps** changes to **Unmute apps** after it mutes the
 apps. Unmuting restores the mutes that the button applied and keeps current volumes.
 
-Use **Pause and mute host applications** to do both in one tap. Tap it again to restore
+Use **Pause + mute apps** to do both in one tap. Tap it again to restore
 whichever changes are active. If the player cannot pause, the apps still mute and the
 controller reports the playback issue. Playback stays paused on disconnect until someone
 resumes it from the player.
@@ -239,8 +239,8 @@ Tap **Show desktop** during a broadcast to minimize the open application windows
 The button changes to **Restore windows** once Windows minimizes them. Tap it to
 restore those windows to their previous size and state.
 
-**Mute host applications** keeps intercom playback available through the PC speakers.
-**Mute all host channels** includes the host microphone and speakers. Unmute
+**Mute apps** keeps intercom playback available through the PC speakers.
+**Mute all** includes the host microphone and speakers. Unmute
 the relevant endpoint sliders/buttons to use them again. The two controller mute buttons
 affect your own microphone transmission and listening only.
 
@@ -340,6 +340,8 @@ Pairing keys travel in authorization headers or the first encrypted WebSocket me
 not URLs or access logs. Audio is streamed in memory and is not recorded to disk.
 
 ## Development and validation
+
+The web controller bundles a local subset of Lucide icons. [Icon licenses](audio_bridge/web/control-icons.LICENSE.txt)
 
 Python 3.11+ and Node 22+ are enough for the core test suites. On Linux/macOS:
 

@@ -1,3 +1,5 @@
+import {icon, setButton} from './icons.js';
+
 const preferenceKey = 'mintline-audio-mixer-output';
 
 function text(tag, value, className) {
@@ -7,12 +9,14 @@ function text(tag, value, className) {
   return element;
 }
 
-function disclosure(key, label, open, className = '') {
+function disclosure(key, label, open, className, glyph) {
   const details = document.createElement('details');
   details.dataset.group = key;
   details.className = className;
   details.open = open;
-  details.append(text('summary', label));
+  const summary = text('summary', label);
+  summary.prepend(icon(glyph));
+  details.append(summary);
   return details;
 }
 
@@ -27,8 +31,11 @@ export function mixerView(container, preference, command) {
     const heading = text('div', '', 'mixer-heading');
     const label = text('label', control.name);
     label.htmlFor = `volume-${index}`;
-    const mute = text('button', control.muted ? 'Unmute' : 'Mute', 'secondary');
-    mute.setAttribute('aria-label', `${mute.textContent} ${control.name}`);
+    const mute = text('button', '', 'secondary icon-action');
+    const glyph = control.kind === 'input' ?
+      (control.muted ? 'mic-off' : 'mic') : (control.muted ? 'volume-x' : 'volume-2');
+    mute.append(icon(glyph));
+    setButton(mute, glyph, `${control.muted ? 'Unmute' : 'Mute'} ${control.name}`);
     mute.setAttribute('aria-pressed', String(control.muted));
     mute.onclick = () => command({type: 'set', id: control.id, muted: !control.muted});
     heading.append(label, mute);
@@ -50,7 +57,7 @@ export function mixerView(container, preference, command) {
   }
 
   function routeControls(control, route, open) {
-    const panel = disclosure(`route:${control.id}`, 'Application routing', open, 'app-route');
+    const panel = disclosure(`route:${control.id}`, 'Application routing', open, 'app-route', 'route');
     const grid = text('div', '', 'device-grid');
     for (const kind of ['output', 'input']) {
       const label = text('label', kind === 'output' ? 'Output device' : 'Input device');
@@ -103,7 +110,7 @@ export function mixerView(container, preference, command) {
     const appendApps = (parent, id, controls) => {
       if (!controls.length) return;
       const key = `apps:${id}`;
-      const group = disclosure(key, `Applications (${controls.length})`, open(key), 'app-group');
+      const group = disclosure(key, `Applications (${controls.length})`, open(key), 'app-group', 'layout-grid');
       for (const control of controls) {
         const row = controlRow(control, index++);
         const route = routes.get(control.routeId);
@@ -113,7 +120,10 @@ export function mixerView(container, preference, command) {
       parent.append(group);
     };
     const appendEndpoint = (parent, output, expanded = false) => {
-      const group = disclosure(output.id, output.name, open(output.id, expanded), 'endpoint-group');
+      const group = disclosure(
+        output.id, output.name, open(output.id, expanded), 'endpoint-group',
+        output.kind === 'input' ? 'mic' : 'speaker',
+      );
       group.append(controlRow(output, index++));
       appendApps(group, output.id, apps.filter((app) => app.endpointId === output.id));
       parent.append(group);
@@ -123,7 +133,7 @@ export function mixerView(container, preference, command) {
     for (const output of outputs.filter((item) => item !== focused)) appendEndpoint(fragment, output);
     const inputs = state.controls.filter((control) => control.kind === 'input');
     if (inputs.length) {
-      const inputGroup = disclosure('inputs', `Inputs (${inputs.length})`, open('inputs'), 'endpoint-group');
+      const inputGroup = disclosure('inputs', `Inputs (${inputs.length})`, open('inputs'), 'endpoint-group', 'mic');
       for (const input of inputs) appendEndpoint(inputGroup, input);
       fragment.append(inputGroup);
     }
