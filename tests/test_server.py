@@ -1,4 +1,5 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from aiohttp import ClientSession, WSMsgType
@@ -147,13 +148,12 @@ async def test_show_desktop_toggles_only_for_the_broadcast_owner(tmp_path):
     mixer = SimulatedMixer()
     changes = []
 
-    def toggle(still_owned):
+    def set_shown(shown, still_owned):
         assert still_owned()
-        changes.append(not changes[-1] if changes else True)
+        changes.append(shown)
 
-    app = create_app(
-        config, mixer, tmp_path, simulated=True, discovery=False, desktop_toggle=toggle
-    )
+    desktop = SimpleNamespace(is_shown=lambda: bool(changes and changes[-1]), set_shown=set_shown)
+    app = create_app(config, mixer, tmp_path, simulated=True, discovery=False, desktop=desktop)
     async with TestServer(app) as server, ClientSession() as client:
         host = (server, client, token, mixer)
         async with await connect(host) as owner, await connect(host) as observer:
@@ -164,9 +164,13 @@ async def test_show_desktop_toggles_only_for_the_broadcast_owner(tmp_path):
             await observer.send_json(dict(type="toggle_desktop"))
             assert (await observer.receive_json(timeout=2))["type"] == "error"
             assert changes == []
-            for _ in range(2):
-                await owner.send_json(dict(type="toggle_desktop"))
-                assert await owner.receive_json(timeout=2) == dict(type="desktop_toggled")
+            for shown in (True, False):
+                await owner.send_json(dict(type="toggle_desktop", shown=shown))
+                assert await owner.receive_json(timeout=2) == dict(
+                    type="desktop_toggled", desktopShown=shown
+                )
+                await owner.send_json(dict(type="ping"))
+                assert await owner.receive_json(timeout=2) == dict(type="pong", desktopShown=shown)
             assert changes == [True, False]
             assert app[SESSION].active
 

@@ -48,11 +48,13 @@
         <div class="live-banner"><span class="live-dot"></span> LIVE · Two-way audio</div>
         <div class="button-grid"><button id="mic-toggle" aria-pressed="false">Mute my microphone</button><button id="listen-toggle" class="secondary" aria-pressed="false">Mute my listening</button></div>
         <button id="host-mic-toggle" class="secondary wide" aria-pressed="true">Turn host microphone off</button>
-        <button id="pause-media" class="secondary wide" aria-pressed="false">Pause host media</button>
-        <button id="mute-apps" class="secondary wide">Mute host applications</button>
+        <div class="button-grid host-app-controls">
+          <button id="pause-media" class="secondary" aria-pressed="false">Pause host media</button>
+          <button id="mute-apps" class="secondary">Mute host applications</button>
+        </div>
         <button id="pause-and-mute-apps" class="secondary wide">Pause and mute host applications</button>
         <p id="media-status" class="hint" role="status" hidden></p>
-        <button id="desktop-toggle" class="secondary wide" hidden>Show desktop / restore windows</button>
+        <button id="desktop-toggle" class="secondary wide" hidden>Show desktop</button>
         <button id="mute-all" class="danger wide">Mute all host channels</button>
         <p class="hint">Mute all includes the host’s microphone and speakers. Unmute speakers in the mixer to speak again. Mute applications keeps your broadcast audible.</p>
         <div class="button-grid end-buttons"><button id="end" class="secondary">Disconnect &amp; restore</button><button id="end-keep" class="secondary">Disconnect &amp; keep mutes</button></div>

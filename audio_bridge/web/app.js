@@ -34,6 +34,7 @@ let artworkRequest = null;
 let audioGeneration = 0;
 let switching = false;
 let hostMicEnabled = true;
+let desktopShown = false;
 const renderMixer = mixerView($('mixer'), $('mixer-output'), command);
 
 function notice(message = '') {
@@ -71,6 +72,11 @@ function deviceOptions(state) {
   $('host-mic-toggle').setAttribute('aria-pressed', String(hostMicEnabled));
 }
 
+function renderDesktop(shown) {
+  desktopShown = shown;
+  desktopButton.textContent = shown ? 'Restore windows' : 'Show desktop';
+}
+
 function renderState(state) {
   const refreshMedia = !lastState || state.owned !== live || state.active !== lastState.active;
   lastState = state;
@@ -89,6 +95,7 @@ function renderState(state) {
   $('mixer-section').hidden = false;
   $('live-controls').hidden = !live;
   desktopButton.hidden = !state.canToggleDesktop;
+  renderDesktop(Boolean(state.desktopShown));
   $('start-audio-options').hidden = live;
   $('start-audio-options').disabled = starting;
   $('start').hidden = live;
@@ -279,6 +286,7 @@ async function pair(token, restoring = false) {
         }
       } else if (message.type === 'pong') {
         lastPong = Date.now();
+        if (typeof message.desktopShown === 'boolean') renderDesktop(message.desktopShown);
       } else if (message.type === 'now_playing') {
         if (!ending) renderNowPlaying(message.media);
       } else if (message.type === 'media_pause') {
@@ -297,6 +305,7 @@ async function pair(token, restoring = false) {
         if (live && !ending) command({type: 'now_playing'});
       } else if (message.type === 'desktop_toggled') {
         desktopButton.disabled = false;
+        renderDesktop(Boolean(message.desktopShown));
         if (message.error) notice(message.error);
       } else if (message.type === 'error') {
         desktopButton.disabled = false;
@@ -467,7 +476,10 @@ $('end').onclick = () => end(false);
 $('end-keep').onclick = () => end(true);
 $('mute-all').onclick = () => command({type: 'mute_all'});
 desktopButton.onclick = () => {
-  if (live && !ending && command({type: 'toggle_desktop'})) desktopButton.disabled = true;
+  if (live && !ending && command({type: 'toggle_desktop', shown: !desktopShown})) {
+    desktopButton.disabled = true;
+    notice();
+  }
 };
 muteAppsButton.onclick = () => {
   if (live && !ending && command({type: 'mute_apps', muted: !lastState.appsMuted})) mediaStatus.hidden = true;

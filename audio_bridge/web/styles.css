@@ -56,4 +56,5 @@ html, body { overscroll-behavior-y: none; }
 .now-playing button { flex-shrink: 0; }
 .now-playing img { flex-shrink: 0; object-fit: contain; border-radius: 6px; }
 .media-details { flex: 1; min-width: 0; }
+.host-app-controls { margin: 10px 0 0; }
 .app-icon { border-radius: 12px; }

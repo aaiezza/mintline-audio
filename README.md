@@ -235,9 +235,9 @@ whichever changes are active. If the player cannot pause, the apps still mute an
 controller reports the playback issue. Playback stays paused on disconnect until someone
 resumes it from the player.
 
-Use **Show desktop / restore windows** during a broadcast to reveal the Windows
-desktop. Tap the same button again to bring your windows back. It uses Windows’
-Show Desktop action, so you can also restore the windows with **Win+D** at the host.
+Tap **Show desktop** during a broadcast to minimize the open application windows.
+The button changes to **Restore windows** once Windows minimizes them. Tap it to
+restore those windows to their previous size and state.
 
 **Mute host applications** keeps intercom playback available through the PC speakers.
 **Mute all host channels** includes the host microphone and speakers. Unmute

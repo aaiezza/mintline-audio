@@ -10,6 +10,7 @@ import time
 from collections import defaultdict, deque
 from collections.abc import Callable
 from pathlib import Path
+from typing import Protocol
 
 from aiohttp import WSMsgType, web
 
@@ -28,10 +29,17 @@ REGISTRY = web.AppKey("registry", LanRegistry)
 LIMITER = web.AppKey("limiter", dict)
 SOCKETS = web.AppKey("sockets", set)
 CONTROLLERS = web.AppKey("controllers", dict)
-DESKTOP_TOGGLE = web.AppKey[Callable[[Callable[[], bool]], None]]("desktop_toggle")
 PAIRING_COOKIE = "__Host-mintline-audio"
 PAIRING_LIFETIME = 365 * 24 * 60 * 60
 PAIRING_COOKIE_OPTIONS = dict(secure=True, httponly=True, samesite="Strict")
+
+
+class Desktop(Protocol):
+    def is_shown(self) -> bool: ...
+    def set_shown(self, shown: bool, still_owned: Callable[[], bool]) -> None: ...
+
+
+DESKTOP = web.AppKey[Desktop]("desktop")
 
 
 def check_attempt(request):
@@ -121,6 +129,7 @@ async def security(request, handler):
 
 def state(app, owner=None):
     session = app[SESSION]
+    desktop = app.get(DESKTOP)
     return dict(
         type="state",
         active=session.active,
@@ -130,7 +139,8 @@ def state(app, owner=None):
         devices=session.mixer.audio_devices(),
         streamDevices=dict(input=session.devices[0], output=session.devices[1]),
         hostMicEnabled=session.host_mic_enabled,
-        canToggleDesktop=DESKTOP_TOGGLE in app,
+        canToggleDesktop=desktop is not None,
+        desktopShown=desktop is not None and desktop.is_shown(),
         mediaPaused=session.paused_player is not None,
         appsMuted=bool(session.muted_apps),
         routes=[session.router.public(item) for item in session.router.snapshot()]
@@ -231,6 +241,7 @@ async def websocket(request):
     await ws.prepare(request)
     request.app[SOCKETS].add(ws)
     session = request.app[SESSION]
+    desktop = request.app.get(DESKTOP)
     sender = None
     media_query = None
     try:
@@ -269,7 +280,10 @@ async def websocket(request):
                 raise ValueError("Expected a command object")
             action = command.get("type")
             if action == "ping":
-                await ws.send_json({"type": "pong"})
+                pong = dict(type="pong")
+                if desktop is not None and session.owner is ws:
+                    pong["desktopShown"] = desktop.is_shown()
+                await ws.send_json(pong)
                 continue
             try:
                 if action == "start":
@@ -347,17 +361,20 @@ async def websocket(request):
                     await ws.send_json(result)
                     continue
                 elif action == "toggle_desktop" and session.owner is ws:
-                    toggle = request.app.get(DESKTOP_TOGGLE)
-                    if toggle is None:
+                    if desktop is None:
                         raise ValueError("Show desktop is unavailable on this host.")
+                    shown = command["shown"] if "shown" in command else not desktop.is_shown()
+                    if type(shown) is not bool:
+                        raise ValueError("Show desktop must be on or off.")
                     result = dict(type="desktop_toggled")
                     try:
                         await asyncio.to_thread(
-                            toggle, lambda: session.owner is ws and not ws.closed
+                            desktop.set_shown, shown, lambda: session.owner is ws and not ws.closed
                         )
                     except ValueError as error:
                         result["error"] = str(error)
                     if session.owner is ws and not ws.closed:
+                        result["desktopShown"] = desktop.is_shown()
                         await ws.send_json(result)
                     continue
                 elif action == "devices" and session.owner is ws:
@@ -433,7 +450,7 @@ def create_app(
     router=None,
     media=None,
     *,
-    desktop_toggle=None,
+    desktop=None,
 ):
     app = web.Application(middlewares=[security], client_max_size=8192)
     app[CONFIG] = config
@@ -446,8 +463,8 @@ def create_app(
     app[LIMITER] = defaultdict(deque)
     app[SOCKETS] = set()
     app[CONTROLLERS] = {}
-    if desktop_toggle is not None:
-        app[DESKTOP_TOGGLE] = desktop_toggle
+    if desktop is not None:
+        app[DESKTOP] = desktop
     app.router.add_get("/", static_file)
     app.router.add_get("/api/servers", metadata)
     app.router.add_get("/api/state", get_state)

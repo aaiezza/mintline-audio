@@ -7,6 +7,7 @@ import tempfile
 from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 
 from aiohttp.test_utils import TestServer
 from cryptography import x509
@@ -44,20 +45,19 @@ async def main():
     before = mixer.controls()
     desktop_shown = False
 
-    def toggle_desktop(still_owned):
+    def set_desktop_shown(shown, still_owned):
         nonlocal desktop_shown
         assert still_owned()
-        desktop_shown = not desktop_shown
+        desktop_shown = shown
 
+    desktop = SimpleNamespace(is_shown=lambda: desktop_shown, set_shown=set_desktop_shown)
     with tempfile.TemporaryDirectory() as directory:
         data = Path(directory)
         generate(data, "127.0.0.1")
         certificate = data / "server.pem"
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(certificate, data / "server-key.pem")
-        app = create_app(
-            config, mixer, data, simulated=True, discovery=False, desktop_toggle=toggle_desktop
-        )
+        app = create_app(config, mixer, data, simulated=True, discovery=False, desktop=desktop)
         app[SESSION].media.artwork = ("image/png", (WEB / "icon-192.png").read_bytes())
         server = TestServer(app)
         await server.start_server(ssl=tls)
@@ -134,13 +134,21 @@ async def main():
             await page.locator("#live-controls").wait_for(state="visible")
             assert app[SESSION].active
             assert not app[SESSION].host_mic_enabled
-            desktop = page.get_by_role("button", name="Show desktop / restore windows")
-            await desktop.click()
-            await expect(desktop).to_be_enabled()
+            desktop_button = page.locator("#desktop-toggle")
+            await expect(desktop_button).to_have_text("Show desktop")
+            await desktop_button.click()
+            await expect(desktop_button).to_have_text("Restore windows")
             assert desktop_shown and app[SESSION].active
-            await desktop.click()
-            await expect(desktop).to_be_enabled()
+            await desktop_button.click()
+            await expect(desktop_button).to_have_text("Show desktop")
             assert not desktop_shown and app[SESSION].active
+            await desktop_button.click()
+            await expect(desktop_button).to_have_text("Restore windows")
+            desktop_shown = False  # Simulate the user restoring the windows on the host.
+            await expect(desktop_button).to_have_text("Show desktop")
+            assert await page.locator(".host-app-controls").evaluate(
+                "row => row.children[0].offsetTop === row.children[1].offsetTop"
+            )
             await expect(page.locator("#mic-toggle")).to_have_text("Unmute my microphone")
             await page.locator("#host-mic-toggle").click()
             await expect(page.locator("#host-mic-toggle")).to_have_text("Turn host microphone off")

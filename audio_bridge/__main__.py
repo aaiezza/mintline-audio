@@ -134,10 +134,11 @@ def service_stop_thread(loop, events):
 def serve(args):
     if os.name != "nt":
         raise SystemExit("The audio host requires Windows. Use 'demo' for simulated development.")
-    from .desktop import desktop_status, toggle_desktop
+    from .desktop import desktop_status
     from .media import WindowsMedia
     from .routing import WindowsRouter
     from .windows import WindowsMixer
+    from .windows_desktop import WindowsDesktop
 
     config = load_config(args.directory)
     if args.stop_event:
@@ -167,7 +168,7 @@ def serve(args):
         args.directory,
         router=WindowsRouter(mixer),
         media=WindowsMedia(),
-        desktop_toggle=toggle_desktop,
+        desktop=WindowsDesktop(),
     )
 
     async def start_keyboard(app):

@@ -11,6 +11,69 @@ from audio_bridge.media import MAX_ARTWORK_BYTES, WindowsMedia
 from audio_bridge.routing import WindowsRouter
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Requires native Windows windows")
+async def test_windows_desktop_restores_visible_normal_and_maximized_windows(monkeypatch):
+    import win32api
+    import win32con
+    import win32gui
+
+    from audio_bridge.windows_desktop import WindowsDesktop
+
+    windows = []
+    try:
+        for command in (
+            win32con.SW_SHOWNORMAL,
+            win32con.SW_SHOWMAXIMIZED,
+            win32con.SW_SHOWMINIMIZED,
+        ):
+            hwnd = win32gui.CreateWindow(
+                "STATIC",
+                "Desktop fixture",
+                win32con.WS_OVERLAPPEDWINDOW,
+                40,
+                40,
+                320,
+                240,
+                0,
+                0,
+                win32api.GetModuleHandle(None),
+                None,
+            )
+            windows.append(hwnd)
+            win32gui.ShowWindow(hwnd, command)
+
+        def enumerate_fixtures(callback, context):
+            for hwnd in windows:
+                callback(hwnd, context)
+
+        monkeypatch.setattr(win32gui, "EnumWindows", enumerate_fixtures)
+        desktop = WindowsDesktop()
+        normal, maximized, previously_minimized = windows
+        original_rect = win32gui.GetWindowPlacement(normal)[4]
+        assert win32gui.IsZoomed(maximized) and win32gui.IsIconic(previously_minimized)
+
+        async def change(shown):
+            task = asyncio.create_task(asyncio.to_thread(desktop.set_shown, shown, lambda: True))
+            while not task.done():
+                win32gui.PumpWaitingMessages()
+                await asyncio.sleep(0.01)
+            await task
+
+        assert not desktop.is_shown()
+        await change(True)
+        assert desktop.is_shown()
+        assert win32gui.IsIconic(normal) and win32gui.IsIconic(maximized)
+        await change(False)
+        assert not desktop.is_shown()
+        assert not win32gui.IsIconic(normal) and not win32gui.IsZoomed(normal)
+        assert win32gui.GetWindowPlacement(normal)[4] == original_rect
+        assert win32gui.IsZoomed(maximized)
+        assert win32gui.IsIconic(previously_minimized)
+    finally:
+        for hwnd in windows:
+            win32gui.DestroyWindow(hwnd)
+
+
 async def test_stream_uses_shared_wasapi_and_closes_partial_start(monkeypatch):
     opened = []
 
