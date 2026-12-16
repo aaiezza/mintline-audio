@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 # This wrapper installs the same permanent service as the release installer.
 # Python is bundled; no activated virtualenv is needed.
-$version = '1.0.0'
+$version = '1.1.0'
 $asset = "mintline-audio-$version-windows-x64-setup.exe"
 $release = "https://github.com/$Repository/releases/download/v$version"
 $downloadDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())

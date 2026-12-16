@@ -1,4 +1,8 @@
-Mintline Audio 1.0.0 runs a two-way local intercom from a Windows 11 PC to an iPhone.
+Mintline Audio 1.1.0 adds a **Host media** card with title, artist, artwork, and play/pause
+controls for the current Windows player. The card uses details Windows supplies during
+a broadcast.
+
+Mintline Audio runs a two-way local intercom from a Windows 11 PC to an iPhone.
 The Windows host serves the controller over HTTPS and requires setup authorization and
 pairing before a broadcast can use the selected microphone and speakers.
 
