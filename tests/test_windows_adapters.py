@@ -1,0 +1,199 @@
+"""Contract tests for native adapters using fakes; real COM/driver checks are separate."""
+
+import asyncio
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+from audio_bridge.audio import AudioStream
+from audio_bridge.media import WindowsMedia
+from audio_bridge.routing import WindowsRouter
+
+
+async def test_stream_uses_shared_wasapi_and_closes_partial_start(monkeypatch):
+    opened = []
+
+    class NativeStream:
+        def __init__(self, **kwargs):
+            self.options = kwargs
+            self.closed = False
+            opened.append(self)
+
+        def start(self):
+            if len(opened) == 2 and self is opened[1]:
+                raise RuntimeError("Output could not start")
+
+        def close(self):
+            self.closed = True
+
+    fake = SimpleNamespace(
+        query_hostapis=lambda: [
+            {"name": "Windows WASAPI", "default_input_device": 3, "default_output_device": 4}
+        ],
+        query_devices=lambda index: {"name": "Test microphone", "default_samplerate": 44100},
+        WasapiSettings=lambda **kwargs: kwargs,
+        RawInputStream=NativeStream,
+        RawOutputStream=NativeStream,
+    )
+    monkeypatch.setitem(sys.modules, "sounddevice", fake)
+    stream = AudioStream()
+    with pytest.raises(RuntimeError, match="Output"):
+        stream.start()
+    assert [item.options["device"] for item in opened] == [3, 4]
+    assert opened[0].options["samplerate"] == 44100 and opened[0].options["blocksize"] == 0
+    assert opened[1].options["samplerate"] == 48000
+    assert all(item.options["extra_settings"] == {"auto_convert": True} for item in opened)
+    assert all(item.closed for item in opened)
+    assert not stream.running
+
+
+async def test_unexpected_device_finish_signals_sender_failure():
+    stream = AudioStream(simulated=True)
+    stream.start()
+    stream._finished()
+    assert await asyncio.wait_for(stream.capture.get(), 1) is None
+    stream.stop()
+    stream._finished()
+    assert stream.capture.empty()
+
+
+async def test_muted_host_can_open_output_without_opening_a_microphone(monkeypatch):
+    def open_input(**kwargs):
+        pytest.fail("A muted session attempted to open the Windows microphone")
+
+    fake = SimpleNamespace(
+        query_hostapis=lambda: [
+            {"name": "Windows WASAPI", "default_input_device": -1, "default_output_device": 4}
+        ],
+        WasapiSettings=lambda **kwargs: kwargs,
+        RawInputStream=open_input,
+        RawOutputStream=lambda **kwargs: SimpleNamespace(start=lambda: None, close=lambda: None),
+    )
+    monkeypatch.setitem(sys.modules, "sounddevice", fake)
+    stream = AudioStream()
+    stream.start(capture=False)
+    assert stream.running and len(stream.streams) == 1
+    stream.stop()
+
+
+@pytest.mark.parametrize(
+    ("status", "can_pause", "owned", "accepted", "expected_error", "requests"),
+    [
+        (None, False, True, False, "no current media player", 0),
+        ("playing", True, False, True, "broadcast ended", 0),
+        ("paused", True, True, True, "is not playing", 0),
+        ("playing", False, True, True, "does not allow Windows", 0),
+        ("playing", True, True, False, "declined", 1),
+        ("playing", True, True, True, None, 1),
+    ],
+)
+async def test_windows_media_pause(status, can_pause, owned, accepted, expected_error, requests):
+    calls = []
+
+    async def pause():
+        calls.append(True)
+        return accepted
+
+    async def manager():
+        playback = SimpleNamespace(
+            playback_status=status, controls=SimpleNamespace(is_pause_enabled=can_pause)
+        )
+        player = SimpleNamespace(get_playback_info=lambda: playback, try_pause_async=pause)
+        return SimpleNamespace(get_current_session=lambda: player if status else None)
+
+    media = WindowsMedia.__new__(WindowsMedia)
+    media.request_manager = manager
+    media.playing = "playing"
+    if expected_error:
+        with pytest.raises(ValueError, match=expected_error):
+            await media.pause(lambda: owned)
+    else:
+        await media.pause(lambda: owned)
+    assert len(calls) == requests
+
+
+async def test_windows_media_resumes_only_the_player_it_paused():
+    calls = []
+    playback = SimpleNamespace(
+        playback_status="playing",
+        controls=SimpleNamespace(is_pause_enabled=True, is_play_enabled=True),
+    )
+
+    async def pause():
+        playback.playback_status = "paused"
+        return True
+
+    async def play():
+        calls.append("original player")
+        return True
+
+    first = SimpleNamespace(
+        get_playback_info=lambda: playback, try_pause_async=pause, try_play_async=play
+    )
+    manager = SimpleNamespace(get_current_session=lambda: first)
+
+    async def request_manager():
+        return manager
+
+    media = WindowsMedia.__new__(WindowsMedia)
+    media.request_manager = request_manager
+    media.playing, media.paused = "playing", "paused"
+    player = await media.pause(lambda: True)
+    manager.get_current_session = lambda: pytest.fail("Resume looked up a different media player")
+    assert await media.resume(player)
+    assert calls == ["original player"]
+
+
+def test_restoring_routes_uses_every_saved_role_without_collapsing_defaults():
+    calls = []
+
+    class Policy:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def set_persisted_default_endpoint(self, *args):
+            calls.append(args)
+
+    router = WindowsRouter.__new__(WindowsRouter)
+    router.factory = Policy
+    router._process = lambda saved: 123
+    router.restore(dict(output=[None, "speaker-A", "speaker-B"], input=["mic-A", None, "mic-B"]))
+    assert calls == [
+        (123, 0, 0, None),
+        (123, 0, 1, "speaker-A"),
+        (123, 0, 2, "speaker-B"),
+        (123, 1, 0, "mic-A"),
+        (123, 1, 1, None),
+        (123, 1, 2, "mic-B"),
+    ]
+
+
+def test_route_recovery_does_not_use_recycled_pid():
+    router = WindowsRouter.__new__(WindowsRouter)
+    router.processes = SimpleNamespace(
+        Process=lambda pid: SimpleNamespace(pid=pid, create_time=lambda: 20),
+        process_iter=lambda attrs: [],
+        NoSuchProcess=LookupError,
+        AccessDenied=PermissionError,
+    )
+    saved = dict(pid=123, created=10, executable="C:\\app.exe", username="local-user", name="App")
+    with pytest.raises(RuntimeError, match="Reopen App"):
+        router._process(saved)
+
+
+def test_route_recovery_uses_same_executable_and_user_after_restart():
+    router = WindowsRouter.__new__(WindowsRouter)
+    matching = SimpleNamespace(pid=456, info={"exe": "C:\\APP.EXE", "username": "local-user"})
+    unrelated = SimpleNamespace(pid=789, info={"exe": "C:\\app.exe", "username": "other-user"})
+    router.processes = SimpleNamespace(
+        Process=lambda pid: SimpleNamespace(pid=pid, create_time=lambda: 20),
+        process_iter=lambda attrs: [unrelated, matching],
+        NoSuchProcess=LookupError,
+        AccessDenied=PermissionError,
+    )
+    saved = dict(pid=123, created=10, executable="C:\\app.exe", username="local-user", name="App")
+    assert router._process(saved) == 456

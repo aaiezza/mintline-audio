@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101b2b">
+  <title>Mintline Audio</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div id="pull-refresh" role="status" hidden>Pull to refresh</div>
+  <main>
+    <header><img class="app-icon" src="/icon-192.png" width="48" height="48" alt=""><h1>Mintline Audio</h1><span id="status" role="status">Offline</span></header>
+    <div id="notice" role="alert" hidden></div>
+    <section aria-labelledby="hosts-title">
+      <div class="section-heading"><h2 id="hosts-title">Available hosts</h2><button id="refresh" class="subtle">Refresh</button></div>
+      <p class="hint">Hosts discovered on this local network. Pair separately with each host.</p>
+      <div id="servers"></div>
+      <form id="manual-form" class="inline-form"><label for="manual-url">Host URL</label><input id="manual-url" type="url" placeholder="https://192.168.1.25:8443" required><button class="secondary">Open</button></form>
+    </section>
+    <section id="pair-section" aria-labelledby="pair-title">
+      <h2 id="pair-title">Authorize this controller</h2>
+      <p class="hint">Enter the pairing key displayed during Windows host setup.</p>
+      <form id="pair-form"><label for="token">Pairing key</label><input id="token" type="password" autocomplete="off" spellcheck="false" required><button id="pair-button">Pair with host</button></form>
+    </section>
+    <section id="session-section" hidden aria-labelledby="session-title">
+      <div class="section-heading"><h2 id="session-title">Broadcast session</h2><button id="forget" class="subtle">Forget key</button></div>
+      <p id="session-description" class="hint">Choose the host’s audio devices, then start a two-way session.</p>
+      <div class="device-grid"><label>Host microphone<select id="input-device"><option value="">Windows default</option></select></label><label>Host speakers<select id="output-device"><option value="">Windows default</option></select></label></div>
+      <fieldset id="start-audio-options" class="start-audio-options">
+        <legend>Microphones at start</legend>
+        <label><input id="start-my-mic" type="checkbox" role="switch" checked> My microphone</label>
+        <label><input id="start-host-mic" type="checkbox" role="switch" checked> Host microphone</label>
+      </fieldset>
+      <p id="device-status" class="hint" role="status" hidden>Switching host audio…</p>
+      <button id="start" class="primary wide">Start broadcast</button>
+      <div id="live-controls" hidden>
+        <div class="live-banner"><span class="live-dot"></span> LIVE · Two-way audio</div>
+        <div class="button-grid"><button id="mic-toggle" aria-pressed="false">Mute my microphone</button><button id="listen-toggle" class="secondary" aria-pressed="false">Mute my listening</button></div>
+        <button id="host-mic-toggle" class="secondary wide" aria-pressed="true">Turn host microphone off</button>
+        <div class="button-grid host-app-controls"><button id="pause-media" class="secondary">Pause host media</button><button id="mute-apps" class="secondary">Mute host applications</button></div>
+        <button id="pause-and-mute-apps" class="secondary wide">Pause and mute host applications</button>
+        <p id="media-status" class="hint" role="status" hidden></p>
+        <button id="mute-all" class="danger wide">Mute all host channels</button>
+        <p class="hint">Mute all includes the host’s microphone and speakers. Unmute speakers in the mixer to speak again. Mute applications keeps your broadcast audible.</p>
+        <div class="button-grid end-buttons"><button id="end" class="secondary">Disconnect &amp; restore</button><button id="end-keep" class="secondary">Disconnect &amp; keep mutes</button></div>
+        <p class="hint">Both disconnect actions restore volume levels. “Keep mutes” preserves the current mute switches.</p>
+      </div>
+    </section>
+    <section id="mixer-section" hidden aria-labelledby="mixer-title">
+      <div class="section-heading"><h2 id="mixer-title">Windows mixer</h2><button id="refresh-mixer" class="subtle">Refresh</button></div>
+      <label class="mixer-preference">Default mixer output<select id="mixer-output"><option value="">Follow host speakers</option></select></label>
+      <div id="mixer"></div>
+    </section>
+    <footer>On Windows, use Stop audio in the Mintline Audio tray menu.<br>Keep this page open and your iPhone awake during a session.</footer>
+  </main>
+</body>
+</html>

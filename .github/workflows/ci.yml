@@ -1,0 +1,33 @@
+name: Validate
+on: [push, pull_request]
+jobs:
+  test:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: python -m pip install -e '.[dev]'
+      - run: python -m ruff check audio_bridge tests scripts
+      - run: python -m ruff format --check audio_bridge tests scripts
+      - run: python -m pytest -q
+      - run: node --test tests/audio-worklet.test.mjs
+      - run: python -m pip wheel --no-deps --wheel-dir dist .
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e '.[browser]'
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/browser-smoke.py

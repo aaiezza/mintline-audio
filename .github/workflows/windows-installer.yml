@@ -1,0 +1,62 @@
+name: Windows installer
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -e '.[dev,installer]'
+      - run: python -m pytest -q
+      - run: python -m PyInstaller --noconfirm packaging/windows/host.spec
+      - run: python packaging/windows/collect_notices.py
+      - name: Compile Windows installer
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging/windows/installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup failed' }
+      - name: Test install, service startup, and uninstall
+        shell: pwsh
+        run: ./scripts/test-installer.ps1
+      - name: Hash installer
+        shell: pwsh
+        run: |
+          $asset = Get-ChildItem dist/installer/*-setup.exe
+          $hash = (Get-FileHash $asset -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $($asset.Name)" | Set-Content dist/installer/SHA256SUMS -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: dist/installer/*
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-installer
+          path: installer
+      - name: Publish installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          test -f "installer/mintline-audio-${RELEASE_TAG#v}-windows-x64-setup.exe"
+          release_flags=(--latest)
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            release_flags=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" installer/* --verify-tag "${release_flags[@]}" \
+            --title "Mintline Audio $RELEASE_TAG" --notes-file docs/release-notes.md

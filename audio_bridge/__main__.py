@@ -1,0 +1,402 @@
+from __future__ import annotations
+
+import argparse
+import asyncio
+import getpass
+import ipaddress
+import json
+import logging
+import os
+import socket
+import ssl
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from aiohttp import web
+
+from .audio import AudioStream
+from .backend import SimulatedMixer
+from .certificates import generate
+from .config import atomic_json, default_directory, new_config
+from .locking import HostLock
+from .server import create_app, emergency_stop
+
+
+def protect_directory(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    if os.name == "nt":
+        user = f"{os.environ['USERDOMAIN']}\\{getpass.getuser()}"
+        subprocess.run(
+            [
+                "icacls",
+                str(directory),
+                "/inheritance:r",
+                "/grant:r",
+                f"{user}:(OI)(CI)F",
+                "*S-1-5-18:(OI)(CI)F",
+            ],
+            check=True,
+            capture_output=True,
+        )
+    else:
+        directory.chmod(0o700)
+
+
+async def check_audio():
+    stream = AudioStream()
+    try:
+        stream.start()
+        await asyncio.sleep(0.25)
+        if stream.capture.empty():
+            raise RuntimeError("No microphone frames arrived; check Windows privacy settings")
+    finally:
+        stream.stop()
+
+
+def setup(args):
+    if os.name != "nt":
+        raise SystemExit("Real audio setup must run on Windows. Use 'demo' for development.")
+    address = ipaddress.ip_address(args.host_ip)
+    if address.version != 4 or not address.is_private or address.is_loopback:
+        raise SystemExit("Supply the Windows machine's private LAN IPv4 address")
+    path = args.directory / "config.json"
+    if path.exists():
+        raise SystemExit(
+            "Setup already exists. Use rotate-key to revoke controllers; "
+            "use renew-certificate to change the IP or renew TLS."
+        )
+    print("This host will allow a paired controller to use its microphone, speakers, and mixer.")
+    print("Windows shows a local indicator and lets you stop access while audio is live.")
+    if input("Authorize this access? Type YES: ").strip() != "YES":
+        raise SystemExit("Setup cancelled")
+    from .routing import WindowsRouter
+    from .windows import WindowsMixer
+
+    protect_directory(args.directory)
+    mixer = WindowsMixer()
+    mixer.controls()
+    WindowsRouter(mixer).snapshot()
+    asyncio.run(check_audio())
+    generate(args.directory, args.host_ip, args.dns_name)
+    config, token = new_config(args.name, args.port, args.host_ip)
+    config["dns_names"] = args.dns_name
+    atomic_json(path, config)
+    print(f"\nHost URL: https://{args.host_ip}:{args.port}")
+    for name in args.dns_name:
+        print(f"DNS URL: https://{name}:{args.port}")
+    print(f"Pairing key (shown once; save securely): {token}")
+    print(f"iPhone trust certificate: {args.directory / 'iphone-root-ca.cer'}")
+    print("Transfer only that .cer file to your iPhone and install/trust it; see README.md.")
+    print("Run: mintline-audio serve")
+
+
+def load_config(directory):
+    path = directory / "config.json"
+    if not path.exists():
+        raise SystemExit("Run mintline-audio setup --host-ip <Windows LAN IP> first")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def local_stop_thread(app, loop):
+    import msvcrt
+
+    while not loop.is_closed():
+        if msvcrt.kbhit() and msvcrt.getwch() == "\x1b":
+            asyncio.run_coroutine_threadsafe(emergency_stop(app), loop)
+        time.sleep(0.1)
+
+
+def service_stop_thread(loop, events):
+    import win32event
+
+    try:
+        while not loop.is_closed():
+            if win32event.WaitForMultipleObjects(events, False, 200) != win32event.WAIT_TIMEOUT:
+                # Graceful aiohttp exit runs normal session restoration and socket shutdown.
+                def stop():
+                    from aiohttp.web_runner import GracefulExit
+
+                    raise GracefulExit()
+
+                loop.call_soon_threadsafe(stop)
+                break
+    finally:
+        for event in events:
+            event.Close()
+
+
+def serve(args):
+    if os.name != "nt":
+        raise SystemExit("The audio host requires Windows. Use 'demo' for simulated development.")
+    from .media import WindowsMedia
+    from .routing import WindowsRouter
+    from .windows import WindowsMixer
+
+    config = load_config(args.directory)
+    if args.stop_event:
+        from .service import settings
+
+        machine = settings()
+        expected_dns = [machine["HostDns"]] if machine["HostDns"] else []
+        if (
+            config["host_ip"] != machine["HostIp"]
+            or config["port"] != machine["Port"]
+            or config["name"] != machine["HostName"]
+            or config.get("dns_names", []) != expected_dns
+        ):
+            raise RuntimeError(
+                "Host configuration differs from installer settings. Stop the "
+                "service and open Configure Mintline Audio to apply the settings."
+            )
+    if not config.get("audio_access_approved"):
+        raise SystemExit("Host audio access has not been approved at setup")
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(args.directory / "server.pem", args.directory / "server-key.pem")
+    mixer = WindowsMixer()
+    app = create_app(
+        config, mixer, args.directory, router=WindowsRouter(mixer), media=WindowsMedia()
+    )
+
+    async def start_keyboard(app):
+        import win32api
+        import win32event
+        import win32security
+
+        from .service import create_stop_event, maintenance_event_name
+
+        token = win32security.OpenProcessToken(
+            win32api.GetCurrentProcess(), win32security.TOKEN_QUERY
+        )
+        try:
+            sid = win32security.ConvertSidToStringSid(
+                win32security.GetTokenInformation(token, win32security.TokenUser)[0]
+            )
+        finally:
+            token.Close()
+        events = [create_stop_event(maintenance_event_name(os.getpid()), sid, administrators=True)]
+        try:
+            if args.stop_event:
+                events.append(win32event.OpenEvent(win32event.SYNCHRONIZE, False, args.stop_event))
+            threading.Thread(
+                target=service_stop_thread, args=(asyncio.get_running_loop(), events), daemon=True
+            ).start()
+        except BaseException:
+            for event in events:
+                event.Close()
+            raise
+        if not args.stop_event:
+            thread = threading.Thread(
+                target=local_stop_thread, args=(app, asyncio.get_running_loop()), daemon=True
+            )
+            thread.start()
+
+    app.on_startup.append(start_keyboard)
+    if args.stop_event:
+        from .desktop import desktop_status
+
+        app.cleanup_ctx.append(desktop_status)
+    else:
+        print(f"Authorized audio host: https://{config['host_ip']}:{config['port']}")
+        print("Esc stops the active session. Ctrl+C shuts down the host.")
+    web.run_app(app, host=config["host_ip"], port=config["port"], ssl_context=context)
+
+
+def run_host(args):
+    if not args.stop_event:
+        with HostLock(args.directory):
+            serve(args)
+        return
+
+    from logging.handlers import RotatingFileHandler
+
+    handler = RotatingFileHandler(
+        args.directory / "agent.log", maxBytes=256 * 1024, backupCount=1, encoding="utf-8"
+    )
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    root = logging.getLogger()
+    root.addHandler(handler)
+    try:
+        with HostLock(args.directory):
+            serve(args)
+    except (Exception, SystemExit):
+        logging.exception("Mintline Audio desktop agent could not serve HTTPS")
+        raise
+    finally:
+        root.removeHandler(handler)
+        handler.close()
+
+
+def configure(args):
+    import win32api
+    import win32security
+
+    from .service import settings
+
+    values = settings()
+    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+    try:
+        sid = win32security.ConvertSidToStringSid(
+            win32security.GetTokenInformation(token, win32security.TokenUser)[0]
+        )
+        if sid != values["OwnerSid"]:
+            raise RuntimeError(
+                "Sign in as the Windows account selected in Setup, "
+                "then open Configure Mintline Audio from the Start menu"
+            )
+    finally:
+        token.Close()
+    if not (args.directory / "config.json").exists():
+        args.host_ip, args.name, args.port = values["HostIp"], values["HostName"], values["Port"]
+        args.dns_name = [values["HostDns"]] if values["HostDns"] else []
+        setup(args)
+    else:
+        config = load_config(args.directory)
+        names = [values["HostDns"]] if values["HostDns"] else []
+        if (
+            config["host_ip"] != values["HostIp"]
+            or config.get("dns_names", []) != names
+            or config["name"] != values["HostName"]
+            or config["port"] != values["Port"]
+        ):
+            print(
+                "Setup has new host settings. Updating them renews the TLS certificate; "
+                "install/trust the new iphone-root-ca.cer on your iPhone."
+            )
+            if input("Apply these settings? Type YES: ").strip() != "YES":
+                raise SystemExit(
+                    "No changes applied. Re-run Setup with existing settings "
+                    "or Configure again to apply the new settings."
+                )
+            generate(args.directory, values["HostIp"], names)
+            config.update(
+                host_ip=values["HostIp"],
+                dns_names=names,
+                name=values["HostName"],
+                port=values["Port"],
+            )
+            atomic_json(args.directory / "config.json", config)
+        print(f"Existing host setup retained: https://{config['host_ip']}:{config['port']}")
+        print("Use rotate-key if you need a new pairing key.")
+    input("Save the pairing key and transfer iphone-root-ca.cer. Press Enter to close. ")
+
+
+def demo(args):
+    # HTTP is allowed only on loopback, where browsers treat it as a secure context.
+    directory = args.directory / "demo"
+    protect_directory(directory)
+    config, token = new_config("SIMULATED AUDIO — development only", args.port, "127.0.0.1")
+    print("SIMULATED HOST: no access to any real microphone, speaker, or Windows mixer.")
+    print(f"Open http://localhost:{args.port} and pair with: {token}")
+    app = create_app(config, SimulatedMixer(), directory, simulated=True, discovery=False)
+    web.run_app(app, host="127.0.0.1", port=args.port)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Visible, paired Windows audio host")
+    parser.add_argument("--directory", type=Path, default=default_directory())
+    subcommands = parser.add_subparsers(dest="command", required=True)
+    setup_parser = subcommands.add_parser("setup")
+    setup_parser.add_argument("--host-ip", required=True)
+    setup_parser.add_argument("--dns-name", action="append", default=[])
+    setup_parser.add_argument("--name", default=socket.gethostname())
+    setup_parser.add_argument("--port", type=int, default=8443)
+    serving = subcommands.add_parser("serve")
+    serving.add_argument("--stop-event", default=None, help=argparse.SUPPRESS)
+    subcommands.add_parser("configure")
+    subcommands.add_parser("runtime-check")
+    installing = subcommands.add_parser("service-install")
+    installing.add_argument("--account", required=True)
+    installing.add_argument("--host-ip", required=True)
+    installing.add_argument("--dns-name", default="")
+    installing.add_argument("--name", default=socket.gethostname())
+    installing.add_argument("--port", type=int, default=8443)
+    subcommands.add_parser("service-uninstall")
+    stopping = subcommands.add_parser("service-control")
+    stopping.add_argument("action", choices=["start", "stop", "prepare-maintenance"])
+    demo_parser = subcommands.add_parser("demo")
+    demo_parser.add_argument("--port", type=int, default=8080)
+    subcommands.add_parser("rotate-key")
+    renewal = subcommands.add_parser("renew-certificate")
+    renewal.add_argument("--host-ip", required=True)
+    renewal.add_argument("--dns-name", action="append", default=None)
+    args = parser.parse_args()
+    if hasattr(args, "port") and not 1 <= args.port <= 65535:
+        parser.error("port must be between 1 and 65535")
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("aiohttp.access").setLevel(logging.WARNING)
+    if args.command == "serve":
+        run_host(args)
+        return
+    if args.command == "runtime-check":
+        import sounddevice
+
+        from .media import WindowsMedia
+        from .routing import WindowsRouter
+        from .windows import WindowsMixer
+
+        print("PortAudio:", sounddevice.get_portaudio_version())
+        mixer = WindowsMixer()
+        WindowsRouter(
+            mixer
+        )  # Import the packaged routing/WinRT dependencies without changing state.
+        WindowsMedia()  # Load the frozen WinRT projections without sending a pause command.
+        print("Core Audio, routing, and media control modules imported successfully")
+        from .tray import TrayIcon
+
+        tray = TrayIcon(lambda: None, lambda: None)
+        try:
+            if not tray.ready.wait(5):
+                raise RuntimeError("No notification-area window started")
+            if not tray.branded:
+                raise RuntimeError("Could not load both Mintline Audio tray icons")
+            tray.update(True, "Mintline Audio | LIVE from test controller")
+            tray.update(False, "Mintline Audio | No controllers connected")
+        finally:
+            tray.close()
+        return
+    if args.command.startswith("service-"):
+        from . import installation
+
+        if args.command == "service-install":
+            installation.install(args)
+        elif args.command == "service-uninstall":
+            installation.uninstall()
+        elif args.action == "prepare-maintenance":
+            installation.stop_for_maintenance()
+        else:
+            installation.service_control(args.action)
+        return
+    lock_directory = args.directory / "demo" if args.command == "demo" else args.directory
+    with HostLock(lock_directory):
+        if args.command == "setup":
+            setup(args)
+        elif args.command == "demo":
+            demo(args)
+        elif args.command == "configure":
+            configure(args)
+        elif args.command == "rotate-key":
+            config = load_config(args.directory)
+            fresh, token = new_config(config["name"], config["port"], config["host_ip"])
+            config["token_hash"] = fresh["token_hash"]
+            atomic_json(args.directory / "config.json", config)
+            print(f"New pairing key: {token}\nStart the host and pair with the new key.")
+        elif args.command == "renew-certificate":
+            address = ipaddress.ip_address(args.host_ip)
+            if address.version != 4 or not address.is_private or address.is_loopback:
+                parser.error("Supply the host's private LAN IPv4 address")
+            config = load_config(args.directory)
+            names = args.dns_name if args.dns_name is not None else config.get("dns_names", [])
+            generate(args.directory, args.host_ip, names)
+            config["host_ip"] = args.host_ip
+            config["dns_names"] = names
+            atomic_json(args.directory / "config.json", config)
+            print(
+                "Restart the host and install/trust the NEW iphone-root-ca.cer on every controller."
+            )
+
+
+if __name__ == "__main__":
+    main()
