@@ -57,6 +57,19 @@ atomic_json(Path(os.environ["INTERCOM_PAIRING_FIXTURE"]) / "config.json", config
   if ($LASTEXITCODE -ne 0 -or $capturedKey -cne 'fake-key-for-Windows-installer-smoke-test') {
     throw 'Setup could not retrieve the protected pairing key'
   }
+  & $exe --directory $keyDirectory installer-pairing-key --copy
+  if ($LASTEXITCODE -ne 0) { throw 'Setup could not copy the protected pairing key' }
+  @'
+import win32clipboard
+
+win32clipboard.OpenClipboard()
+try:
+    key = win32clipboard.GetClipboardData(win32clipboard.CF_UNICODETEXT)
+finally:
+    win32clipboard.CloseClipboard()
+raise SystemExit(0 if key == "fake-key-for-Windows-installer-smoke-test" else 1)
+'@ | python -
+  if ($LASTEXITCODE -ne 0) { throw 'Setup copied a different pairing key' }
   Remove-Item $keyDirectory -Recurse -Force
   & $exe --help
   if ($LASTEXITCODE -ne 0) { throw 'Frozen executable does not start' }
@@ -84,12 +97,14 @@ atomic_json(Path(os.environ["INTERCOM_PAIRING_FIXTURE"]) / "config.json", config
   # The demo uses no real devices and is bound to loopback.
   $demoDirectory = Join-Path $env:RUNNER_TEMP "mintline-audio-uninstall-demo-$PID"
   $demo = Start-Process -FilePath $exe -ArgumentList "--directory `"$demoDirectory`" demo --port 18080" -WindowStyle Hidden -PassThru
+  $packageVersion = python -c "from importlib.metadata import version; print(version('mintline-audio'))"
+  if ($LASTEXITCODE -ne 0 -or -not $packageVersion) { throw 'Could not determine the source package version' }
   $ready = $false
   foreach ($attempt in 1..20) {
     if ($demo.HasExited) { throw 'Installed demo exited before uninstall test' }
     try {
       $response = Invoke-RestMethod 'http://127.0.0.1:18080/api/servers' -TimeoutSec 1
-      if ($response.simulated -and $response.app_version -and $response.app_version -ne 'dev') { $ready = $true; break }
+      if ($response.simulated -and $response.app_version -eq $packageVersion) { $ready = $true; break }
     } catch {
       Start-Sleep -Milliseconds 250
     }

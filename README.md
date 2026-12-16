@@ -7,8 +7,8 @@ The host serves the web application itself; there is no separate Node server or 
 
 Host setup approves microphone and speaker access and creates a pairing key. The Windows
 service launches the agent after sign-in. Find **Mintline Audio** by the clock or under the
-taskbar's hidden-icons arrow. Hover to see connection status and use its menu to stop
-audio. Windows shows its own microphone icon while the host microphone is in use.
+taskbar's hidden-icons arrow. Hover to see the installed version and connection status.
+Use the tray menu to stop audio. Windows shows its microphone icon during capture.
 [Microsoft's microphone privacy guide](https://support.microsoft.com/en-us/windows/privacy/windows-camera-microphone-and-privacy)
 
 ## What works in this version
@@ -43,10 +43,14 @@ PowerShell script or separate Python installation is needed.
 4. Setup installs under `C:\Program Files\Mintline Audio`, registers the **Mintline Audio**
    Windows service with automatic delayed startup, and adds Private-network, local-subnet
    firewall rules for HTTPS and UDP discovery. It opens a visible console as the original
-   desktop user to approve audio access (`YES`) and display your pairing key. Save the key
-   before closing that console. If you selected another account, sign in to that account
-   and open **Configure Mintline Audio** from the Start menu instead.
-5. Complete the [iPhone trust steps](#iphone-setup) and open the HTTPS URL shown by
+   desktop user to approve audio access (`YES`). Close the console when prompted. If you
+   selected another account, sign in to it and open **Configure Mintline Audio** from Start.
+5. On the final Setup page, use the **eye** icon to show or hide the key and the **copy**
+   icon to copy it while it stays masked. Hover over either icon for its label. Select
+   **Find iPhone certificate** to open File Explorer with `iphone-root-ca.cer` selected.
+   When Setup used a separate administrator account, open these tools from the Start
+   menu while signed in to the Windows account selected in Setup.
+6. Complete the [iPhone trust steps](#iphone-setup) and open the HTTPS URL shown by
    setup. For example, use `https://192.168.50.20:8443` if that is the PC’s address.
    Setup starts the service without requiring a reboot.
 
@@ -59,6 +63,7 @@ RDP-only sessions are not supported by this version of the supervisor.
 
 The agent starts again after reboot/sign-in and restarts after a crash with a delay.
 The tray shows the Mintline Audio logo with an amber dot during a broadcast.
+The web controller shows its host’s installed version at the bottom of the page.
 From the tray menu, **Stop audio** ends the broadcast, **Go offline until next sign-in**
 pauses the agent, and **Stop Windows service** requests administrator approval to stop the
 service. To bring it back, open **Start Mintline Audio** from the Windows Start menu and
@@ -202,9 +207,10 @@ Use Safari on the same Wi-Fi/LAN. Safari requires a **secure context with a trus
 certificate** for microphone access; clicking past an untrusted certificate is insufficient.
 See [MDN's microphone security requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia#privacy_and_security).
 
-1. Transfer **only** `%LOCALAPPDATA%\.mintline-audio\iphone-root-ca.cer` from the host to
-   your iPhone through a channel you control, such as AirDrop from a Mac or your own file
-   storage. The `.cer` is public. Never share `server-key.pem` or the pairing key publicly.
+1. Open **Find Mintline Audio iPhone Certificate** from the Windows Start menu, or select
+   **Find iPhone certificate** on the Setup finish page. File Explorer highlights
+   `%LOCALAPPDATA%\.mintline-audio\iphone-root-ca.cer`. Transfer that public `.cer` to
+   your iPhone through a channel you control. Keep `server-key.pem` and the pairing key private.
 2. Open the `.cer` on the iPhone and install the downloaded certificate profile in
    **Settings → General → VPN & Device Management** (or **Profile Downloaded**, when shown).
 3. Enable full trust for **Mintline Audio private CA** in
@@ -285,23 +291,39 @@ audio flow. App-specific behavior and asynchronous Windows rerouting require har
 verification. This version does not capture or restore settings it does not change, such
 as system default devices, spatial effects, exclusive-mode properties, or driver panels.
 
-## Key rotation, certificate renewal, and host data
+## Pairing keys
 
-Stop the Mintline Audio service first. Run these as the same Windows account used for
-host setup (the installer does not require a development checkout):
+Open **Mintline Audio Pairing Keys** from the Windows Start menu while signed in to the
+account selected in Setup. Use **Show** and **Hide** to change visibility, or **Copy**
+to use the key without showing it on screen.
+
+<img src="docs/images/pairing-keys-hidden.png" alt="Mintline Audio Pairing Keys with the key masked" width="480">
+<img src="docs/images/pairing-keys-revealed.png" alt="Mintline Audio Pairing Keys showing an example key" width="480">
+
+*Desktop preview of the utility with an example key. The Windows theme looks different.*
+
+Select **Rotate pairing key…** and confirm to revoke the old key and existing browser
+sign-ins. Rotation ends any broadcast and stops and restarts a running service.
+Approve the Windows prompts when they appear, then pair each controller with the new key.
+If Windows blocks the restart, open **Start Mintline Audio** from the Start menu.
+
+Older versions stored only a hash. Your existing key and paired devices keep working
+after an upgrade. Rotate once if you need a viewable key. Windows encrypts new and
+rotated keys for the account that approved host setup.
+
+## Certificate renewal and host data
+
+Stop the service, then run this as the Windows account selected in Setup.
 
 ```powershell
-& "$env:ProgramFiles\Mintline Audio\mintline-audio.exe" rotate-key
-# First stop the host. Start it again and pair controllers with the new key.
-
 & "$env:ProgramFiles\Mintline Audio\mintline-audio.exe" renew-certificate --host-ip 192.168.50.20 --dns-name intercom.home.arpa
-# Restart the host and install/trust its NEW iphone-root-ca.cer on each controller.
 ```
 
-Stop the host before either maintenance command. A configuration lock prevents two hosts
-or maintenance commands from using the same state at once. Leaf certificates last one year. Renewal creates
-a new root because setup deliberately discards the CA signing key. Remove the previous
-certificate profile from the iPhone once you have installed the new one.
+Start the service and install and trust the new `iphone-root-ca.cer` on each controller.
+Use the certificate shortcut to locate the new file. A configuration lock keeps host
+and maintenance operations from using the same state concurrently. Leaf certificates
+last one year. Renewal creates a new root because setup discards the CA signing key.
+Remove the previous certificate profile from the iPhone after you install the new one.
 
 Config, the TLS private key, public certificate, and recovery journal are stored in
 `%LOCALAPPDATA%\.mintline-audio`, protected with Windows ACLs for the current user and SYSTEM.

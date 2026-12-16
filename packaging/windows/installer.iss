@@ -1,5 +1,5 @@
 #ifndef ReleaseVersion
-  #define ReleaseVersion "1.1.0"
+  #define ReleaseVersion "1.2.0"
 #endif
 
 [Setup]
@@ -30,6 +30,8 @@ SetupLogging=yes
 [Files]
 Source: "..\..\dist\mintline-audio\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\docs\images\pairing-keys-*.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
+Source: "..\..\audio_bridge\web\icon-192.png"; DestDir: "{app}\audio_bridge\web"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
