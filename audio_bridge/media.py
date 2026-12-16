@@ -1,4 +1,21 @@
-"""Pause the media player selected by Windows, independently of mixer controls."""
+"""Read and control the Windows media session independently of mixer controls."""
+
+import asyncio
+from contextlib import closing
+
+MAX_ARTWORK_BYTES = 512 * 1024
+
+
+def artwork_type(data):
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 
 class WindowsMedia:
@@ -9,10 +26,56 @@ class WindowsMedia:
             GlobalSystemMediaTransportControlsSessionManager,
             GlobalSystemMediaTransportControlsSessionPlaybackStatus,
         )
+        from winrt.windows.storage.streams import Buffer, InputStreamOptions
 
         self.request_manager = GlobalSystemMediaTransportControlsSessionManager.request_async
         self.playing = GlobalSystemMediaTransportControlsSessionPlaybackStatus.PLAYING
         self.paused = GlobalSystemMediaTransportControlsSessionPlaybackStatus.PAUSED
+        self.buffer = Buffer
+        self.read_options = InputStreamOptions.NONE
+
+    async def read_artwork(self, thumbnail):
+        if thumbnail is None:
+            return None
+        try:
+            async with asyncio.timeout(0.75):
+                with closing(await thumbnail.open_read_async()) as stream:
+                    size = stream.size
+                    if not 0 < size <= MAX_ARTWORK_BYTES:
+                        return None
+                    data = bytes(
+                        await stream.read_async(self.buffer(size), size, self.read_options)
+                    )
+        except (OSError, RuntimeError, ValueError):
+            return None
+        if len(data) == size and (content_type := artwork_type(data)):
+            return content_type, data
+        return None
+
+    async def now_playing(self):
+        manager = await self.request_manager()
+        player = manager.get_current_session()
+        if player is None:
+            return None
+        try:
+            properties = await player.try_get_media_properties_async()
+        except OSError:
+            properties = None
+        info = player.get_playback_info()
+        if info is None or info.playback_status not in (self.playing, self.paused):
+            return None
+        playing = info.playback_status == self.playing
+        controls = info.controls
+        details = dict(
+            title=(properties.title or "")[:256] if properties else "",
+            artist=(properties.artist or "")[:128] if properties else "",
+            playing=playing,
+            canToggle=bool(
+                controls and (controls.is_pause_enabled if playing else controls.is_play_enabled)
+            ),
+        )
+        artwork = await self.read_artwork(properties.thumbnail) if properties else None
+        return player, details, artwork
 
     async def pause(self, still_owned):
         manager = await self.request_manager()
@@ -21,6 +84,10 @@ class WindowsMedia:
         player = manager.get_current_session()
         if player is None:
             raise ValueError("Windows has no current media player to pause.")
+        await self.pause_player(player)
+        return player
+
+    async def pause_player(self, player):
         info = player.get_playback_info()
         if info is None or info.playback_status != self.playing:
             raise ValueError("The current Windows media player is not playing.")
@@ -28,7 +95,7 @@ class WindowsMedia:
             raise ValueError("The current media player does not allow Windows to pause it.")
         if not await player.try_pause_async():
             raise ValueError("The current media player declined the pause request.")
-        return player
+        return True
 
     async def resume(self, player):
         info = player.get_playback_info()
@@ -44,12 +111,24 @@ class WindowsMedia:
 class SimulatedMedia:
     def __init__(self):
         self.playing = True
+        self.title = "Demo track"
+        self.artwork = None
+
+    async def now_playing(self):
+        if self.title is None:
+            return None
+        details = dict(title=self.title, artist="Demo artist", playing=self.playing, canToggle=True)
+        return self, details, self.artwork
 
     async def pause(self, still_owned):
+        await self.pause_player(self)
+        return self
+
+    async def pause_player(self, player):
         if not self.playing:
             raise ValueError("The demo media player is already paused.")
         self.playing = False
-        return self
+        return True
 
     async def resume(self, player):
         was_paused = not self.playing

@@ -126,6 +126,8 @@ async def test_second_controller_cannot_control_or_disconnect_first(host):
         dict(type="start"),
         dict(type="mute_all"),
         dict(type="pause_media"),
+        dict(type="now_playing"),
+        dict(type="playback", id="other", paused=False),
         dict(type="pause_and_mute_apps"),
         dict(type="end"),
         dict(type="devices", output=2),
@@ -137,6 +139,27 @@ async def test_second_controller_cannot_control_or_disconnect_first(host):
     assert host[0].app[SESSION].media.playing
     await first.close()
     await wait_idle(host[0])
+
+
+async def test_now_playing_shows_locally_paused_media_and_targets_the_displayed_player(host):
+    server, _, _, _ = host
+    media = server.app[SESSION].media
+    media.playing = False
+    async with await connect(host) as ws:
+        await ws.send_json(dict(type="start"))
+        await ws.receive_json(timeout=2)
+        await ws.send_json(dict(type="now_playing"))
+        displayed = (await ws.receive_json(timeout=2))["media"]
+        assert displayed["title"] == "Demo track" and displayed["artist"] == "Demo artist"
+        assert not displayed["playing"] and displayed["canToggle"]
+        await ws.send_json(dict(type="playback", id="stale", paused=False))
+        await ws.receive_json(timeout=2)
+        assert "media player changed" in (await ws.receive_json(timeout=2))["error"]
+        assert not media.playing
+        await ws.send_json(dict(type="playback", id=displayed["id"], paused=False))
+        await ws.receive_json(timeout=2)
+        assert (await ws.receive_json(timeout=2))["resumed"]
+        assert media.playing
 
 
 async def test_pause_media_is_independent_of_mixer_and_does_not_resume_on_end(host):
@@ -164,6 +187,31 @@ async def test_pause_media_is_independent_of_mixer_and_does_not_resume_on_end(ho
         await ws.send_json(dict(type="end"))
         assert (await ws.receive_json(timeout=2))["type"] == "ended"
         assert not state.media.playing
+
+
+async def test_media_artwork_requires_current_broadcast_capability(host):
+    server, client, _, _ = host
+    media = server.app[SESSION].media
+    media.artwork = ("image/png", b"\x89PNG\r\n\x1a\nartwork")
+    url = server.make_url("/api/media-artwork")
+
+    async with await connect(host) as ws:
+        await ws.send_json(dict(type="start"))
+        await ws.receive_json(timeout=2)
+        assert (await client.get(url)).status == 404
+        await ws.send_json(dict(type="now_playing"))
+        key = (await ws.receive_json(timeout=2))["media"]["artwork"]
+        headers = {"X-Media-Artwork": key}
+        response = await client.get(url, headers=headers)
+        assert response.content_type == "image/png"
+        assert response.headers["Cache-Control"] == "no-store"
+        assert await response.read() == media.artwork[1]
+
+        await ws.send_json(dict(type="now_playing"))
+        assert (await ws.receive_json(timeout=2))["media"]["artwork"] == key
+        await ws.send_json(dict(type="end"))
+        assert (await ws.receive_json(timeout=2))["type"] == "ended"
+        assert (await client.get(url, headers=headers)).status == 404
 
 
 @pytest.mark.parametrize("playing", [True, False])

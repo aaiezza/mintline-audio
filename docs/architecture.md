@@ -90,6 +90,8 @@ Messages below are JSON text unless marked binary:
 | `{"type":"mute_apps","muted":false}` | Restore app mutes applied by this control. `true` or omission applies app mutes |
 | `{"type":"pause_media","paused":false}` | Resume the player paused during this broadcast. `true` or omission requests pause |
 | `{"type":"pause_and_mute_apps","paused":false}` | Restore app mutes, then resume if this broadcast paused a player. `true` or omission pauses then mutes |
+| `{"type":"now_playing"}` | Ask for the current Windows media title, artist, artwork, and playback state |
+| `{"type":"playback","id":"…","paused":false}` | Play or pause the Windows media session identified by the latest `now_playing` reply |
 | `{"type":"route","id":"…","flow":"output","device":"…"}` | Route app input/output for all three Windows roles; `null` restores system-default routing |
 | `{"type":"state"}` | Refresh available controls/devices/routes |
 | `{"type":"ping"}` | Application heartbeat; server replies `{"type":"pong"}` |
@@ -106,6 +108,9 @@ made during this broadcast. Media requests return `{"type":"media_pause"}` with 
 optional `error` string and the action results. Requests with `paused` and combined
 requests send updated state before that reply. Only the owning socket may send audio or
 controls.
+Only the broadcast owner receives the media details. If the player supplies supported
+artwork, the reply includes a short-lived capability for `GET /api/media-artwork` in the
+`X-Media-Artwork` header. The host discards the image when the media or broadcast ends.
 Other paired sockets can inspect state. Successful end returns `{"type":"ended","errors":[]}`;
 nonempty errors require attention on the host. Validation failures return
 `{"type":"error","message":"…"}`. Stream/connection failures end the session and restore.

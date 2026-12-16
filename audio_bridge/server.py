@@ -109,7 +109,7 @@ async def security(request, handler):
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; script-src 'self'; style-src 'self'; "
-        "connect-src 'self'; img-src 'self'; object-src 'none'; "
+        "connect-src 'self'; img-src 'self' blob:; object-src 'none'; "
         "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     )
     response.headers["Permissions-Policy"] = "microphone=(self), camera=(), geolocation=()"
@@ -157,6 +157,19 @@ async def get_state(request):
     return response
 
 
+async def media_artwork(request):
+    session = request.app[SESSION]
+    artwork = session.media_artwork
+    # This per-broadcast capability is only sent to the owning controller.
+    if (
+        not session.active
+        or artwork is None
+        or request.headers.get("X-Media-Artwork") != artwork[0]
+    ):
+        raise web.HTTPNotFound()
+    return web.Response(body=artwork[2], content_type=artwork[1])
+
+
 async def pair_browser(request):
     if not request.secure:
         raise web.HTTPForbidden(text="Remembering pairing requires HTTPS")
@@ -202,6 +215,13 @@ async def capture_sender(ws, stream):
         await ws.send_bytes(packet)
 
 
+async def send_now_playing(ws, session):
+    media = await session.now_playing(ws)
+    if session.owner is ws and not ws.closed:
+        with contextlib.suppress(ConnectionError):
+            await ws.send_json(dict(type="now_playing", media=media))
+
+
 async def websocket(request):
     check_attempt(request)
     if len(request.app[SOCKETS]) >= 8:
@@ -211,6 +231,7 @@ async def websocket(request):
     request.app[SOCKETS].add(ws)
     session = request.app[SESSION]
     sender = None
+    media_query = None
     try:
         message = await asyncio.wait_for(ws.receive(), timeout=5)
         if message.type != WSMsgType.TEXT:
@@ -271,6 +292,9 @@ async def websocket(request):
                         raise ValueError("This connection does not own the active session")
                     if type(command.get("keepMutes", False)) is not bool:
                         raise ValueError("keepMutes must be boolean")
+                    if media_query:
+                        media_query.cancel()
+                        media_query = None
                     if sender:
                         sender.cancel()
                         await asyncio.gather(sender, return_exceptions=True)
@@ -280,17 +304,30 @@ async def websocket(request):
                     continue
                 elif action == "state":
                     pass
-                elif action in ("pause_media", "pause_and_mute_apps") and session.owner is ws:
+                elif action == "now_playing" and session.owner is ws:
+                    if media_query is None or media_query.done():
+                        media_query = asyncio.create_task(send_now_playing(ws, session))
+                    continue
+                elif (
+                    action in ("pause_media", "pause_and_mute_apps", "playback")
+                    and session.owner is ws
+                ):
                     result = {"type": "media_pause"}
                     paused = command.get("paused", True)
                     if type(paused) is not bool:
                         raise ValueError("Media pause must be on or off")
+                    selection = command.get("id") if action == "playback" else None
+                    if action == "playback" and not isinstance(selection, str):
+                        raise ValueError("Select a current media player")
+                    if media_query:
+                        media_query.cancel()
+                        media_query = None
                     combined = action == "pause_and_mute_apps"
                     if combined and not paused:
                         session.control({"type": "mute_apps", "muted": False})
                         result["appsUnmuted"] = True
                     try:
-                        changed = await session.set_media_paused(ws, paused)
+                        changed = await session.set_media_paused(ws, paused, selection=selection)
                         if not paused:
                             result["resumed"] = changed
                     except ValueError as error:
@@ -354,6 +391,8 @@ async def websocket(request):
                 log.error("Recovery required: %s", errors)
         request.app[SOCKETS].discard(ws)
         request.app[CONTROLLERS].pop(ws, None)
+        if media_query:
+            media_query.cancel()
         if sender:
             sender.cancel()
             await asyncio.gather(sender, return_exceptions=True)
@@ -385,6 +424,7 @@ def create_app(config, mixer, directory, simulated=False, discovery=True, router
     app.router.add_get("/", static_file)
     app.router.add_get("/api/servers", metadata)
     app.router.add_get("/api/state", get_state)
+    app.router.add_get("/api/media-artwork", media_artwork)
     app.router.add_post("/api/pair", pair_browser)
     app.router.add_delete("/api/pair", forget_browser)
     app.router.add_get("/ws", websocket)

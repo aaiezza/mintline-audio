@@ -3,7 +3,8 @@ import {mixerView} from './mixer-view.js';
 const $ = (id) => document.getElementById(id);
 const persistentPairing = location.protocol === 'https:';
 const tabKey = 'mintline-audio-key';
-const pauseButton = $('pause-media');
+const playbackButton = $('media-playback');
+const artworkImage = $('media-artwork');
 const muteAppsButton = $('mute-apps');
 const pauseAndMuteButton = $('pause-and-mute-apps');
 const mediaStatus = $('media-status');
@@ -24,6 +25,10 @@ let micMuted = false;
 let listeningMuted = false;
 let wakeLock = null;
 let lastState = null;
+let nowPlaying = null;
+let artworkId = null;
+let artworkUrl = null;
+let artworkRequest = null;
 let audioGeneration = 0;
 let switching = false;
 let hostMicEnabled = true;
@@ -65,12 +70,11 @@ function deviceOptions(state) {
 }
 
 function renderState(state) {
+  const broadcastStarted = state.owned && !live;
   lastState = state;
   const undoBoth = state.mediaPaused || state.appsMuted;
-  pauseButton.textContent = state.mediaPaused ? 'Resume host media' : 'Pause host media';
   muteAppsButton.textContent = state.appsMuted ? 'Unmute host applications' : 'Mute host applications';
   pauseAndMuteButton.textContent = undoBoth ? 'Resume and unmute host applications' : 'Pause and mute host applications';
-  pauseButton.setAttribute('aria-pressed', String(state.mediaPaused));
   muteAppsButton.setAttribute('aria-pressed', String(state.appsMuted));
   pauseAndMuteButton.setAttribute('aria-pressed', String(undoBoth));
   live = state.owned;
@@ -90,7 +94,54 @@ function renderState(state) {
   $('session-description').textContent = live ? 'Choose host devices or mute either microphone during this session.' : state.active ? 'Another controller is broadcasting. Refresh the host list after it disconnects.' : 'Choose host devices and which microphones to turn on at start.';
   deviceOptions(state);
   renderMixer(state);
+  if (broadcastStarted) command({type: 'now_playing'});
   if (state.simulated && $('notice').hidden) notice('Simulation mode: audio is looped back.');
+}
+
+function renderNowPlaying(item) {
+  nowPlaying = item;
+  $('now-playing').hidden = !item;
+  $('media-title').textContent = item ? (item.title || 'Media on Windows') : '';
+  $('media-artist').textContent = item?.artist || '';
+  playbackButton.textContent = item?.playing ? 'Pause' : 'Play';
+  playbackButton.disabled = pauseAndMuteButton.disabled || !item?.canToggle;
+  void loadMediaArtwork(item?.artwork ?? null);
+}
+
+function clearMediaArtwork() {
+  artworkImage.hidden = true;
+  artworkImage.removeAttribute('src');
+  if (artworkUrl) URL.revokeObjectURL(artworkUrl);
+  artworkUrl = null;
+}
+
+async function loadMediaArtwork(id) {
+  if (id === artworkId) return;
+  artworkId = id;
+  artworkRequest?.abort();
+  artworkRequest = null;
+  clearMediaArtwork();
+  if (!id) return;
+
+  const request = new AbortController();
+  artworkRequest = request;
+  try {
+    const response = await fetch('/api/media-artwork', {
+      headers: {'X-Media-Artwork': id}, signal: request.signal,
+    });
+    if (!response.ok) throw new Error('Host media artwork unavailable');
+    const image = await response.blob();
+    if (request.signal.aborted) return;
+    artworkUrl = URL.createObjectURL(image);
+    artworkImage.src = artworkUrl;
+    await artworkImage.decode();
+    if (!request.signal.aborted) artworkImage.hidden = false;
+  } catch {
+    if (!request.signal.aborted) {
+      artworkId = null;
+      clearMediaArtwork();
+    }
+  }
 }
 
 async function releaseAudio() {
@@ -101,6 +152,7 @@ async function releaseAudio() {
   switching = false;
   $('mic-toggle').disabled = false;
   setHostAppButtonsDisabled(false);
+  renderNowPlaying(null);
   mediaStatus.hidden = true;
   media?.getTracks().forEach((track) => track.stop());
   media = null;
@@ -201,13 +253,19 @@ async function pair(token, restoring = false) {
               current.close();
               return;
             }
-            if (current.readyState === WebSocket.OPEN) current.send(JSON.stringify({type: 'ping'}));
+            if (current.readyState === WebSocket.OPEN) {
+              current.send(JSON.stringify({type: 'ping'}));
+              if (live && !ending) current.send(JSON.stringify({type: 'now_playing'}));
+            }
           }, 3000);
         }
       } else if (message.type === 'pong') {
         lastPong = Date.now();
+      } else if (message.type === 'now_playing') {
+        if (live && !ending) renderNowPlaying(message.media);
       } else if (message.type === 'media_pause') {
         setHostAppButtonsDisabled(false);
+        playbackButton.disabled = true;
         let playback = message.error;
         if (!playback) {
           if (message.resumed === true) playback = 'Resume sent to the host media player.';
@@ -218,6 +276,7 @@ async function pair(token, restoring = false) {
           message.appsMuted ? 'Host applications muted.' : message.muteError;
         mediaStatus.textContent = [playback, mixer].filter(Boolean).join(' ');
         mediaStatus.hidden = false;
+        if (live && !ending) command({type: 'now_playing'});
       } else if (message.type === 'error') {
         setHostAppButtonsDisabled(false);
         mediaStatus.hidden = true;
@@ -385,27 +444,30 @@ muteAppsButton.onclick = () => {
   if (live && !ending && command({type: 'mute_apps', muted: !lastState.appsMuted})) mediaStatus.hidden = true;
 };
 function setHostAppButtonsDisabled(disabled) {
-  pauseButton.disabled = disabled;
+  playbackButton.disabled = disabled || !nowPlaying?.canToggle;
   muteAppsButton.disabled = disabled;
   pauseAndMuteButton.disabled = disabled;
 }
-function requestMediaPause(action, paused, pendingMessage) {
-  if (!live || ending || !command({type: action, paused})) return;
+function requestMediaPause(request, pendingMessage) {
+  if (!live || ending || !command(request)) return;
   setHostAppButtonsDisabled(true);
   mediaStatus.textContent = pendingMessage;
   mediaStatus.hidden = false;
 }
-pauseButton.onclick = () => {
-  const paused = !lastState.mediaPaused;
-  requestMediaPause('pause_media', paused, paused ? 'Sending pause…' : 'Sending resume…');
+playbackButton.onclick = () => {
+  const {playing, id} = nowPlaying;
+  requestMediaPause({type: 'playback', id, paused: playing}, playing ? 'Sending pause…' : 'Sending play…');
 };
 pauseAndMuteButton.onclick = () => {
   const paused = !(lastState.mediaPaused || lastState.appsMuted);
-  requestMediaPause('pause_and_mute_apps', paused, paused ? 'Pausing and muting…' : 'Restoring playback and mutes…');
+  requestMediaPause({type: 'pause_and_mute_apps', paused}, paused ? 'Pausing and muting…' : 'Restoring playback and mutes…');
 };
 $('refresh-mixer').onclick = () => command({type: 'state'});
 async function refresh() {
-  if (socket?.readyState === WebSocket.OPEN) command({type: 'state'});
+  if (socket?.readyState === WebSocket.OPEN) {
+    command({type: 'state'});
+    if (live && !ending) command({type: 'now_playing'});
+  }
   await loadServers();
 }
 $('refresh').onclick = refresh;

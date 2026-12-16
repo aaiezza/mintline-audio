@@ -188,11 +188,11 @@ The certificate must include your configured DNS alias. Stop the service and run
 install the new `.cer` on the iPhone. Your LAN DNS server must resolve the alias to the
 same Windows PC address selected in Setup.
 
-### The media pause buttons are missing
+### The host media card is missing
 
-The pause buttons appear in **Broadcast session** after you tap **Start broadcast**.
+The **Host media** card appears after **Start broadcast** when Windows reports a playing
+or paused session. Start playback in an app that appears in Windows media controls.
 After upgrading, close and reopen the iPhone Home Screen app to load the updated page.
-Pull-to-refresh updates the host list and mixer on the page you already opened.
 
 ## iPhone setup
 
@@ -212,8 +212,9 @@ See [MDN's microphone security requirements](https://developer.mozilla.org/en-US
 5. Enter the pairing key and press **Pair with host**, then **Start broadcast**.
    Allow Safari's microphone prompt. Host authorization cannot pre-grant iPhone permissions.
 
-During a broadcast, **Pause host media** changes to **Resume host media** after LAN
-Intercom pauses a player. **Mute host applications** changes to **Unmute host
+During a broadcast, **Host media** shows the Windows player’s title, artist, and album
+art or video thumbnail when available. Use **Play** or **Pause** to control the player
+shown. **Mute host applications** changes to **Unmute host
 applications** after it mutes the apps. Unmuting restores only the mutes that the
 button applied and keeps current volume levels.
 

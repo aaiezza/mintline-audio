@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from audio_bridge.audio import AudioStream
-from audio_bridge.media import WindowsMedia
+from audio_bridge.media import MAX_ARTWORK_BYTES, WindowsMedia
 from audio_bridge.routing import WindowsRouter
 
 
@@ -128,8 +128,14 @@ async def test_windows_media_resumes_only_the_player_it_paused():
         calls.append("original player")
         return True
 
+    async def properties():
+        return SimpleNamespace(title="Test title", artist="Test artist", thumbnail=None)
+
     first = SimpleNamespace(
-        get_playback_info=lambda: playback, try_pause_async=pause, try_play_async=play
+        get_playback_info=lambda: playback,
+        try_pause_async=pause,
+        try_play_async=play,
+        try_get_media_properties_async=properties,
     )
     manager = SimpleNamespace(get_current_session=lambda: first)
 
@@ -140,9 +146,41 @@ async def test_windows_media_resumes_only_the_player_it_paused():
     media.request_manager = request_manager
     media.playing, media.paused = "playing", "paused"
     player = await media.pause(lambda: True)
+    target, details, artwork = await media.now_playing()
+    assert target is first
+    assert details == dict(title="Test title", artist="Test artist", playing=False, canToggle=True)
+    assert artwork is None
     manager.get_current_session = lambda: pytest.fail("Resume looked up a different media player")
     assert await media.resume(player)
     assert calls == ["original player"]
+
+
+@pytest.mark.parametrize(
+    ("data", "size", "expected"),
+    [
+        (b"\x89PNG\r\n\x1a\nimage", 13, "image/png"),
+        (b"<svg></svg>", 11, None),
+        (b"\xff\xd8\xff", MAX_ARTWORK_BYTES + 1, None),
+        (b"\xff\xd8\xff", 10, None),
+    ],
+)
+async def test_windows_artwork_reads_only_bounded_supported_images(data, size, expected):
+    closed = []
+
+    async def read(buffer, requested_size, options):
+        assert requested_size <= MAX_ARTWORK_BYTES
+        assert len(buffer) == requested_size == size
+        return data
+
+    async def open_stream():
+        return SimpleNamespace(size=size, read_async=read, close=lambda: closed.append(True))
+
+    media = WindowsMedia.__new__(WindowsMedia)
+    media.buffer = bytearray
+    media.read_options = None
+    artwork = await media.read_artwork(SimpleNamespace(open_read_async=open_stream))
+    assert artwork == ((expected, data) if expected else None)
+    assert closed == [True]
 
 
 def test_restoring_routes_uses_every_saved_role_without_collapsing_defaults():

@@ -41,5 +41,19 @@ html, body { overscroll-behavior-y: none; }
 .start-audio-options legend { color: var(--sub); font-size: 13px; padding: 0 6px; }
 .start-audio-options label { display: flex; align-items: center; gap: 10px; min-height: 40px; margin: 0; color: var(--text); }
 .start-audio-options input { width: 22px; height: 22px; min-height: 0; accent-color: var(--accent); }
-.host-app-controls { margin-top: 10px; }
+.now-playing {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.now-playing strong, .now-playing span { display: block; }
+.now-playing button { flex-shrink: 0; }
+.now-playing img { flex-shrink: 0; object-fit: contain; border-radius: 6px; }
+.media-details { flex: 1; min-width: 0; }
 .app-icon { border-radius: 12px; }

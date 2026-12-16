@@ -69,11 +69,10 @@ Installer/service additions (the CI smoke test covers service registration, not 
     the app, then verify it signs in with audio idle. Check that **Forget key** prompts
     for pairing on the next launch. Pair again, rotate the Windows key, and verify that
     reopening the app asks for the new key.
-16. **Media pause:** play a show or song in a Windows player that appears in the system
-    media controls. Start a broadcast and choose **Pause host media**. Verify playback
-    stops at its current position and mute/volume settings are unchanged. Tap **Resume
-    host media** and verify playback resumes. Pause again, then disconnect and verify
-    that playback stays paused until resumed locally.
+16. **Host media:** play a show or song in a Windows player that appears in the system
+    media controls. Start a broadcast and check for its title and any supplied artwork.
+    Switch media and check that the artwork updates. Use **Pause** and **Play** to verify
+    playback controls. Disconnect while paused and verify playback stays paused.
     Resume locally, start a new broadcast, and choose **Pause and mute host applications**.
     Verify the player pauses, app audio is muted, and intercom playback can still be heard.
     Tap **Resume and unmute host applications**. Check playback resumes and apps already

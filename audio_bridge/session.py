@@ -5,6 +5,7 @@ import logging
 import math
 import os
 from pathlib import Path
+from uuid import uuid4
 
 from .audio import AudioStream
 from .config import atomic_json
@@ -26,6 +27,8 @@ class Session:
         self.router = router
         self.media = media
         self.paused_player = None
+        self.current_media = None
+        self.media_artwork = None
         self.muted_apps = set()
         self.route_baseline = {}
         self.route_changes = {}
@@ -162,21 +165,54 @@ class Session:
                 "Could not open that device. The previous devices are still in use."
             ) from None
 
-    async def set_media_paused(self, owner, paused):
+    async def now_playing(self, owner):
+        if self.owner is not owner or self.media is None:
+            return None
+        try:
+            async with asyncio.timeout(3):
+                item = await self.media.now_playing()
+        except (OSError, RuntimeError):
+            item = None
+        if self.owner is not owner:
+            return None
+        self.current_media = None
+        if item is None:
+            self.media_artwork = None
+            return None
+        player, details, artwork = item
+        identifier = uuid4().hex
+        self.current_media = (identifier, player)
+        if artwork is None:
+            self.media_artwork = None
+        elif self.media_artwork is None or self.media_artwork[1:] != artwork:
+            self.media_artwork = (uuid4().hex, *artwork)
+        return dict(
+            id=identifier, artwork=self.media_artwork[0] if self.media_artwork else None, **details
+        )
+
+    async def set_media_paused(self, owner, paused, *, selection=None):
         if not self.active or self.owner is not owner:
             raise ValueError("Start your own session before controlling media.")
-        if paused == (self.paused_player is not None):
+        if selection is None and paused == (self.paused_player is not None):
             return False
         if self.media is None:
             raise ValueError("Media pause is unavailable on this host.")
+        player = self.paused_player
+        if selection is not None:
+            if self.current_media is None or selection != self.current_media[0]:
+                raise ValueError("The media player changed. Try the updated control.")
+            player = self.current_media[1]
         try:
             async with asyncio.timeout(3):
                 if paused:
-                    player = await self.media.pause(lambda: self.owner is owner)
+                    if selection is None:
+                        player = await self.media.pause(lambda: self.owner is owner)
+                    else:
+                        await self.media.pause_player(player)
                     if self.owner is owner:
                         self.paused_player = player
                     return True
-                resumed = await self.media.resume(self.paused_player)
+                resumed = await self.media.resume(player)
                 if self.owner is owner:
                     self.paused_player = None
                 return resumed
@@ -324,6 +360,8 @@ class Session:
         self.devices = (None, None)
         self.host_mic_enabled = True
         self.paused_player = None
+        self.current_media = None
+        self.media_artwork = None
         self.muted_apps.clear()
         self.idle.set()
         try:
