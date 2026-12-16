@@ -77,7 +77,9 @@ async def main():
             await page.locator("#token").fill(token)
             await page.locator("#pair-button").click()
             await page.locator("#start").wait_for(state="visible")
-            await expect(page.locator("#app-version")).to_have_text(re.compile(r"Mintline Audio v.+"))
+            await expect(page.locator("#app-version")).to_have_text(
+                re.compile(r"Mintline Audio v.+")
+            )
             await expect(page.locator("#media-title")).to_have_text("Demo track")
             await expect(page.locator("#media-artwork")).to_be_visible()
             await expect(page.locator("#media-playback")).to_be_disabled()
