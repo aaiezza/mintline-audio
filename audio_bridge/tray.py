@@ -6,6 +6,7 @@ import subprocess
 import sys
 import threading
 import uuid
+from importlib.metadata import version
 from pathlib import Path
 
 import pywintypes
@@ -23,7 +24,8 @@ class TrayIcon:
     def __init__(self, stop_audio, go_offline):
         self.stop_audio = stop_audio
         self.go_offline = go_offline
-        self.status = (False, "Mintline Audio | Ready")
+        self.title = f"Mintline Audio v{version('mintline-audio')}"
+        self.status = (False, f"{self.title} | Ready")
         self.hwnd = None
         self.branded = False
         self.closed = threading.Event()
@@ -33,7 +35,7 @@ class TrayIcon:
         self.worker.start()
 
     def update(self, live, tip):
-        status = (live, tip[:63])
+        status = (live, f"{self.title} | {tip}"[:63])
         if self.status != status:
             self.status = status
             if self.hwnd:

@@ -32,7 +32,7 @@ def runtime_dependencies():
 def bundle_notices(destination):
     shutil.copytree(Path(__file__).with_name("notices"), destination, dirs_exist_ok=True)
     shutil.copy2(Path(sys.base_prefix) / "LICENSE.txt", destination / "CPython.txt")
-    components = [f"CPython {sys.version.split()[0]}", "PortAudio", "OpenSSL"]
+    components = [f"CPython {sys.version.split()[0]}", "PortAudio", "OpenSSL", "Tcl/Tk"]
     for installed in (*runtime_dependencies(), distribution("pyinstaller")):
         name = installed.metadata["Name"]
         components.append(f"{name} {installed.version}")

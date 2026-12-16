@@ -55,7 +55,9 @@ async def check_audio():
         stream.stop()
 
 
-def setup(args):
+def setup(args, *, show_key=True):
+    from .pairing import protect_key
+
     if os.name != "nt":
         raise SystemExit("Real audio setup must run on Windows. Use 'demo' for development.")
     address = ipaddress.ip_address(args.host_ip)
@@ -82,11 +84,13 @@ def setup(args):
     generate(args.directory, args.host_ip, args.dns_name)
     config, token = new_config(args.name, args.port, args.host_ip)
     config["dns_names"] = args.dns_name
+    protect_key(config, token)
     atomic_json(path, config)
     print(f"\nHost URL: https://{args.host_ip}:{args.port}")
     for name in args.dns_name:
         print(f"DNS URL: https://{name}:{args.port}")
-    print(f"Pairing key (shown once; save securely): {token}")
+    if show_key:
+        print(f"Pairing key (save securely): {token}")
     print(f"iPhone trust certificate: {args.directory / 'iphone-root-ca.cer'}")
     print("Transfer only that .cer file to your iPhone and install/trust it; see README.md.")
     print("Run: mintline-audio serve")
@@ -230,28 +234,13 @@ def run_host(args):
 
 
 def configure(args):
-    import win32api
-    import win32security
+    from .pairing import installed_owner_settings
 
-    from .service import settings
-
-    values = settings()
-    token = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
-    try:
-        sid = win32security.ConvertSidToStringSid(
-            win32security.GetTokenInformation(token, win32security.TokenUser)[0]
-        )
-        if sid != values["OwnerSid"]:
-            raise RuntimeError(
-                "Sign in as the Windows account selected in Setup, "
-                "then open Configure Mintline Audio from the Start menu"
-            )
-    finally:
-        token.Close()
+    values = installed_owner_settings()
     if not (args.directory / "config.json").exists():
         args.host_ip, args.name, args.port = values["HostIp"], values["HostName"], values["Port"]
         args.dns_name = [values["HostDns"]] if values["HostDns"] else []
-        setup(args)
+        setup(args, show_key=False)
     else:
         config = load_config(args.directory)
         names = [values["HostDns"]] if values["HostDns"] else []
@@ -279,8 +268,8 @@ def configure(args):
             )
             atomic_json(args.directory / "config.json", config)
         print(f"Existing host setup retained: https://{config['host_ip']}:{config['port']}")
-        print("Use rotate-key if you need a new pairing key.")
-    input("Save the pairing key and transfer iphone-root-ca.cer. Press Enter to close. ")
+    print("View or copy your key on the Setup completion screen or in Mintline Audio Pairing Keys.")
+    input("Transfer iphone-root-ca.cer to your iPhone. Press Enter to close. ")
 
 
 def demo(args):
@@ -319,6 +308,8 @@ def main():
     demo_parser = subcommands.add_parser("demo")
     demo_parser.add_argument("--port", type=int, default=8080)
     subcommands.add_parser("rotate-key")
+    installer_key = subcommands.add_parser("installer-pairing-key")
+    installer_key.add_argument("--copy", action="store_true")
     renewal = subcommands.add_parser("renew-certificate")
     renewal.add_argument("--host-ip", required=True)
     renewal.add_argument("--dns-name", action="append", default=None)
@@ -352,8 +343,10 @@ def main():
                 raise RuntimeError("No notification-area window started")
             if not tray.branded:
                 raise RuntimeError("Could not load both Mintline Audio tray icons")
-            tray.update(True, "Mintline Audio | LIVE from test controller")
-            tray.update(False, "Mintline Audio | No controllers connected")
+            tray.update(True, "LIVE from test controller")
+            tray.update(False, "No controllers connected")
+            if " v" not in tray.status[1]:
+                raise RuntimeError("The tray tooltip is missing the app version")
         finally:
             tray.close()
         return
@@ -369,6 +362,30 @@ def main():
         else:
             installation.service_control(args.action)
         return
+    if args.command == "installer-pairing-key":
+        from .pairing import copy_key, installed_owner_settings, read_key
+
+        try:
+            installed_owner_settings()
+            key = read_key(args.directory)
+            if key is None:
+                raise SystemExit(2)
+            if args.copy:
+                import win32api
+                import win32gui
+
+                hwnd = win32gui.CreateWindow(
+                    "STATIC", "", 0, 0, 0, 0, 0, 0, 0, win32api.GetModuleHandle(None), None
+                )
+                try:
+                    copy_key(key, hwnd)
+                finally:
+                    win32gui.DestroyWindow(hwnd)
+            else:
+                print(key)
+        except Exception:
+            raise SystemExit(1) from None
+        return
     lock_directory = args.directory / "demo" if args.command == "demo" else args.directory
     with HostLock(lock_directory):
         if args.command == "setup":
@@ -378,10 +395,9 @@ def main():
         elif args.command == "configure":
             configure(args)
         elif args.command == "rotate-key":
-            config = load_config(args.directory)
-            fresh, token = new_config(config["name"], config["port"], config["host_ip"])
-            config["token_hash"] = fresh["token_hash"]
-            atomic_json(args.directory / "config.json", config)
+            from .pairing import rotate_key
+
+            token = rotate_key(args.directory)
             print(f"New pairing key: {token}\nStart the host and pair with the new key.")
         elif args.command == "renew-certificate":
             address = ipaddress.ip_address(args.host_ip)

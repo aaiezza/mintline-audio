@@ -5,6 +5,7 @@
 [Setup]
 AppId={{9DC533FF-EBB9-49AB-8885-089E15072253}
 AppName=Mintline Audio
+AppMutex=Global\MintlineAudioPairingKeys
 AppVersion={#ReleaseVersion}
 AppVerName=Mintline Audio {#ReleaseVersion}
 AppPublisher=Mintline Audio
@@ -33,16 +34,157 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Start Mintline Audio"; Filename: "{app}\start-mintline-audio.exe"
+Name: "{group}\Mintline Audio Pairing Keys"; Filename: "{app}\mintline-audio-pairing-keys.exe"
 Name: "{group}\Configure Mintline Audio"; Filename: "{app}\mintline-audio.exe"; Parameters: "configure"
 Name: "{group}\Uninstall Mintline Audio"; Filename: "{uninstallexe}"
 
 [Code]
 var
   HostPage: TInputQueryWizardPage;
+  PairingEdit: TNewEdit;
+  PairingLabel, PairingStatus: TNewStaticText;
+  RevealButton, CopyButton, OpenKeysButton: TNewButton;
+  PairingKey: String;
+  KeyVisible: Boolean;
 
 function Quoted(Value: String): String;
 begin
   Result := '"' + Value + '"';
+end;
+
+procedure ShowPairingKey;
+begin
+  if KeyVisible then begin
+    PairingEdit.Text := PairingKey;
+    RevealButton.Caption := Chr($ED1A);
+    RevealButton.Hint := 'Hide pairing key';
+  end else begin
+    PairingEdit.Text := StringOfChar(Chr($2022), Length(PairingKey));
+    RevealButton.Caption := Chr($E890);
+    RevealButton.Hint := 'Show pairing key';
+  end;
+end;
+
+procedure TogglePairingKey(Sender: TObject);
+begin
+  KeyVisible := not KeyVisible;
+  ShowPairingKey;
+end;
+
+procedure CopyPairingKey(Sender: TObject);
+var
+  Code: Integer;
+begin
+  if Exec(ExpandConstant('{app}\mintline-audio.exe'), 'installer-pairing-key --copy',
+      '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0) then
+    PairingStatus.Caption := 'Pairing key copied.'
+  else
+    PairingStatus.Caption := 'Could not copy the key. Try again or open Pairing Keys.';
+end;
+
+procedure OpenPairingKeys(Sender: TObject);
+var
+  Code: Integer;
+begin
+  if not ExecAsOriginalUser(ExpandConstant('{app}\mintline-audio-pairing-keys.exe'),
+      '', '', SW_SHOW, ewNoWait, Code) then
+    PairingStatus.Caption := 'Open Mintline Audio Pairing Keys from the Start menu.';
+end;
+
+procedure PreparePairingPanel;
+var
+  LeftEdge, TopEdge, PanelWidth, ButtonWidth, Gap, FieldHeight: Integer;
+begin
+  LeftEdge := WizardForm.FinishedLabel.Left;
+  TopEdge := WizardForm.FinishedLabel.Top + ScaleY(31);
+  PanelWidth := WizardForm.FinishedLabel.Width;
+  ButtonWidth := ScaleX(32);
+  Gap := ScaleX(5);
+  FieldHeight := ScaleY(24);
+
+  PairingLabel := TNewStaticText.Create(WizardForm);
+  PairingLabel.Parent := WizardForm.FinishedPage;
+  PairingLabel.Caption := 'Pairing key';
+  PairingLabel.Left := LeftEdge;
+  PairingLabel.Top := TopEdge;
+  TopEdge := TopEdge + ScaleY(19);
+
+  PairingEdit := TNewEdit.Create(WizardForm);
+  PairingEdit.Parent := WizardForm.FinishedPage;
+  PairingEdit.Left := LeftEdge;
+  PairingEdit.Top := TopEdge;
+  PairingEdit.Width := PanelWidth - 2 * (ButtonWidth + Gap);
+  PairingEdit.Height := FieldHeight;
+  PairingEdit.ReadOnly := True;
+
+  RevealButton := TNewButton.Create(WizardForm);
+  RevealButton.Parent := WizardForm.FinishedPage;
+  RevealButton.Left := PairingEdit.Left + PairingEdit.Width + Gap;
+  RevealButton.Top := TopEdge;
+  RevealButton.Width := ButtonWidth;
+  RevealButton.Height := FieldHeight;
+  RevealButton.Font.Name := 'Segoe Fluent Icons';
+  RevealButton.Font.Size := 11;
+  RevealButton.ShowHint := True;
+  RevealButton.OnClick := @TogglePairingKey;
+
+  CopyButton := TNewButton.Create(WizardForm);
+  CopyButton.Parent := WizardForm.FinishedPage;
+  CopyButton.Left := RevealButton.Left + ButtonWidth + Gap;
+  CopyButton.Top := TopEdge;
+  CopyButton.Width := ButtonWidth;
+  CopyButton.Height := FieldHeight;
+  CopyButton.Font.Name := 'Segoe Fluent Icons';
+  CopyButton.Font.Size := 11;
+  CopyButton.Caption := Chr($E8C8);
+  CopyButton.Hint := 'Copy pairing key';
+  CopyButton.ShowHint := True;
+  CopyButton.OnClick := @CopyPairingKey;
+
+  PairingStatus := TNewStaticText.Create(WizardForm);
+  PairingStatus.Parent := WizardForm.FinishedPage;
+  PairingStatus.AutoSize := False;
+  PairingStatus.WordWrap := True;
+  PairingStatus.Left := LeftEdge;
+  PairingStatus.Top := TopEdge + FieldHeight + ScaleY(8);
+  PairingStatus.Width := PanelWidth;
+  PairingStatus.Height := ScaleY(45);
+
+  OpenKeysButton := TNewButton.Create(WizardForm);
+  OpenKeysButton.Parent := WizardForm.FinishedPage;
+  OpenKeysButton.Left := LeftEdge;
+  OpenKeysButton.Top := PairingStatus.Top + PairingStatus.Height + ScaleY(4);
+  OpenKeysButton.Width := ScaleX(141);
+  OpenKeysButton.Height := FieldHeight;
+  OpenKeysButton.Caption := 'Open Pairing Keys';
+  OpenKeysButton.OnClick := @OpenPairingKeys;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+var
+  Code: Integer;
+  Output: TExecOutput;
+begin
+  if (CurPageID <> wpFinished) or WizardSilent then Exit;
+  PreparePairingPanel;
+  WizardForm.FinishedLabel.Caption := 'Setup is complete. Use the pairing key to connect your phone.';
+  WizardForm.FinishedLabel.Height := ScaleY(30);
+  Code := 1;
+  if ExecAndCaptureOutput(ExpandConstant('{app}\mintline-audio.exe'), 'installer-pairing-key',
+      '', SW_HIDE, ewWaitUntilTerminated, Code, Output) and (Code = 0) and
+      not Output.Error and (GetArrayLength(Output.StdOut) = 1) then
+    PairingKey := Trim(Output.StdOut[0]);
+  KeyVisible := False;
+  ShowPairingKey;
+  PairingEdit.Visible := PairingKey <> '';
+  RevealButton.Visible := PairingKey <> '';
+  CopyButton.Visible := PairingKey <> '';
+  if PairingKey <> '' then
+    PairingStatus.Caption := 'View, copy, or rotate this key later from the Start menu.'
+  else if Code = 2 then
+    PairingStatus.Caption := 'Your existing key still works. To view a key, open Pairing Keys and rotate it once.'
+  else
+    PairingStatus.Caption := 'Open Pairing Keys while signed in as the Windows account selected in Setup.';
 end;
 
 procedure InitializeWizard;

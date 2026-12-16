@@ -43,12 +43,12 @@ async def desktop_status(app):
                 stop_audio()
             peer = connected.get(session.owner, "controller")
             mode = "Mic live" if session.host_mic_enabled else "Speakers only"
-            tip = f"Mintline Audio | {mode} · {peer}"
+            tip = f"{mode} · {peer}"
         elif connected:
             count = len(connected)
-            tip = f"Mintline Audio | {count} connected · Audio idle"
+            tip = f"{count} connected · Audio idle"
         else:
-            tip = "Mintline Audio | Ready · No controllers connected"
+            tip = "Ready · No controllers connected"
         tray.update(session.active, tip)
         timer = loop.call_later(0.25, poll)
 

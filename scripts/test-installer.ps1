@@ -27,6 +27,34 @@ try {
   if (-not (Test-Path $startShortcut)) { throw 'Start Mintline Audio shortcut was not installed' }
   $shell = New-Object -ComObject WScript.Shell
   if ($shell.CreateShortcut($startShortcut).TargetPath -ne $launcher) { throw 'Start shortcut targets the wrong executable' }
+  $keyApp = "$env:ProgramFiles\Mintline Audio\mintline-audio-pairing-keys.exe"
+  $keyShortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Mintline Audio\Mintline Audio Pairing Keys.lnk'
+  if (-not (Test-Path $keyShortcut)) { throw 'Pairing Keys shortcut was not installed' }
+  if ($shell.CreateShortcut($keyShortcut).TargetPath -ne $keyApp) { throw 'Pairing Keys shortcut targets the wrong executable' }
+  $keyCheck = Start-Process -FilePath $keyApp -ArgumentList '--check' -PassThru
+  if (-not $keyCheck.WaitForExit(30000)) {
+    Stop-Process -Id $keyCheck.Id -Force
+    throw 'Pairing Keys did not exit'
+  }
+  if ($keyCheck.ExitCode -ne 0) { throw 'Frozen Pairing Keys could not load Tk or use Windows key protection' }
+  $keyDirectory = Join-Path $env:RUNNER_TEMP "mintline-audio-pairing-fixture-$PID"
+  $env:INTERCOM_PAIRING_FIXTURE = $keyDirectory
+  @'
+import os
+from pathlib import Path
+from audio_bridge.config import atomic_json, new_config
+from audio_bridge.pairing import protect_key
+
+config, _ = new_config("Test host", 8443, "192.168.50.20")
+protect_key(config, "fake-key-for-Windows-installer-smoke-test")
+atomic_json(Path(os.environ["INTERCOM_PAIRING_FIXTURE"]) / "config.json", config)
+'@ | python -
+  if ($LASTEXITCODE -ne 0) { throw 'Could not write protected pairing-key fixture' }
+  $capturedKey = & $exe --directory $keyDirectory installer-pairing-key
+  if ($LASTEXITCODE -ne 0 -or $capturedKey -cne 'fake-key-for-Windows-installer-smoke-test') {
+    throw 'Setup could not retrieve the protected pairing key'
+  }
+  Remove-Item $keyDirectory -Recurse -Force
   & $exe --help
   if ($LASTEXITCODE -ne 0) { throw 'Frozen executable does not start' }
   & $exe runtime-check
@@ -86,5 +114,7 @@ Remove-Item $marker
 if (Test-Path "$env:ProgramFiles\Mintline Audio\mintline-audio.exe") { throw 'Program left behind' }
 if (Test-Path $launcher) { throw 'Start Mintline Audio executable left behind' }
 if (Test-Path $startShortcut) { throw 'Start Mintline Audio shortcut left behind' }
+if (Test-Path $keyApp) { throw 'Pairing Keys executable left behind' }
+if (Test-Path $keyShortcut) { throw 'Pairing Keys shortcut left behind' }
 if (Test-Path "$env:ProgramFiles\Mintline Audio\_internal\win32\servicemanager.pyd") { throw 'Service extension left behind' }
 Write-Host 'Installer/service/uninstaller smoke test passed.'
