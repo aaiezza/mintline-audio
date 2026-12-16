@@ -1,5 +1,7 @@
 # Mintline Audio
 
+<img src="audio_bridge/web/icon-192.png" alt="Mintline Audio logo" width="112" height="112">
+
 A Windows 11 audio host and locally hosted, mobile web controller for iPhone Safari.
 The host serves the web application itself; there is no separate Node server or cloud account.
 
