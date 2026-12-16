@@ -118,13 +118,40 @@ async def test_windows_media_pause(status, can_pause, owned, accepted, expected_
 def test_windows_media_falls_back_when_the_current_player_is_stopped():
     stopped = SimpleNamespace(get_playback_info=lambda: SimpleNamespace(playback_status="stopped"))
     playing = SimpleNamespace(get_playback_info=lambda: SimpleNamespace(playback_status="playing"))
+    paused = SimpleNamespace(get_playback_info=lambda: SimpleNamespace(playback_status="paused"))
     manager = SimpleNamespace(
-        get_current_session=lambda: stopped, get_sessions=lambda: [stopped, playing]
+        get_current_session=lambda: stopped, get_sessions=lambda: [stopped, paused, playing]
     )
     media = WindowsMedia.__new__(WindowsMedia)
     media.playing, media.paused = "playing", "paused"
     player, _ = media.select_player(manager)
     assert player is playing
+    manager.get_sessions = lambda: [paused]
+    player, _ = media.select_player(manager)
+    assert player is paused
+
+
+async def test_windows_media_keeps_playback_controls_when_properties_time_out():
+    async def read_properties():
+        raise TimeoutError
+
+    info = SimpleNamespace(
+        playback_status="playing", controls=SimpleNamespace(is_pause_enabled=True)
+    )
+    player = SimpleNamespace(
+        get_playback_info=lambda: info, try_get_media_properties_async=read_properties
+    )
+
+    async def request_manager():
+        return SimpleNamespace(get_current_session=lambda: player)
+
+    media = WindowsMedia.__new__(WindowsMedia)
+    media.request_manager = request_manager
+    media.playing, media.paused = "playing", "paused"
+    selected, details, artwork = await media.now_playing()
+    assert selected is player
+    assert details == dict(title="", artist="", playing=True, canToggle=True)
+    assert artwork is None
 
 
 async def test_windows_media_resumes_only_the_player_it_paused():

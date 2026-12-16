@@ -165,6 +165,7 @@ async def main():
             await expect(page.locator("#media-title")).to_have_text("Demo track")
             await expect(page.locator("#media-artist")).to_have_text("Demo artist")
             await expect(page.locator("#media-artwork")).to_be_visible()
+            await expect(page.locator("#pause-media")).to_be_hidden()
             await page.get_by_role("button", name="Pause", exact=True).click()
             await expect(page.locator("#media-status")).to_have_text(
                 "Pause sent to the host media player."
@@ -207,12 +208,23 @@ async def main():
                 "Resume sent to the host media player. Host application mutes restored."
             )
             assert app[SESSION].media.playing and not mixer.values["app:demo"]["muted"]
-            app[SESSION].media.title = None  # Simulate the player closing locally.
+            app[SESSION].media.title = None  # Playback remains controllable without metadata.
             await expect(page.locator("#now-playing")).to_be_hidden()
+            await page.get_by_role("button", name="Pause host media", exact=True).click()
+            await expect(page.locator("#media-status")).to_have_text(
+                "Pause sent to the host media player."
+            )
+            assert not app[SESSION].media.playing and not mixer.values["app:demo"]["muted"]
+            await page.get_by_role("button", name="Resume host media", exact=True).click()
+            await expect(page.locator("#media-status")).to_have_text(
+                "Resume sent to the host media player."
+            )
+            assert app[SESSION].media.playing and not mixer.values["app:demo"]["muted"]
             app[SESSION].media.title = "Another demo track"
             app[SESSION].media.artwork = None
             await expect(page.locator("#media-title")).to_have_text("Another demo track")
             await expect(page.locator("#now-playing")).to_be_visible()
+            await expect(page.locator("#pause-media")).to_be_hidden()
             await expect(page.locator("#media-artwork")).to_be_hidden()
             await page.locator("#mute-all").click()
             await page.get_by_role("button", name="Unmute Demo speakers", exact=True).wait_for()

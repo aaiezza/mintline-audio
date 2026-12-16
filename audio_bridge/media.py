@@ -47,7 +47,7 @@ class WindowsMedia:
                     data = bytes(
                         await stream.read_async(self.buffer(size), size, self.read_options)
                     )
-        except (OSError, RuntimeError, ValueError):
+        except (OSError, RuntimeError, ValueError, TypeError, BufferError):
             return None
         if len(data) == size and (content_type := artwork_type(data)):
             return content_type, data
@@ -59,20 +59,25 @@ class WindowsMedia:
             info = current.get_playback_info()
             if info is not None and info.playback_status in (self.playing, self.paused):
                 return current, info
-        for player in manager.get_sessions():
+        paused = None
+        for player in manager.get_sessions() or ():
             info = player.get_playback_info()
             if info is not None and info.playback_status == self.playing:
                 return player, info
-        return None
+            if paused is None and info is not None and info.playback_status == self.paused:
+                paused = player, info
+        return paused
 
     async def now_playing(self):
         selection = self.select_player(await self.request_manager())
         if selection is None:
             return None
         player, info = selection
+        # Metadata and artwork are optional for a controllable player.
         try:
-            properties = await player.try_get_media_properties_async()
-        except OSError:
+            async with asyncio.timeout(1):
+                properties = await player.try_get_media_properties_async()
+        except (OSError, RuntimeError):
             properties = None
         playing = info.playback_status == self.playing
         controls = info.controls

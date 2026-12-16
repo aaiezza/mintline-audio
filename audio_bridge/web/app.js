@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 const persistentPairing = location.protocol === 'https:';
 const tabKey = 'mintline-audio-key';
 const playbackButton = $('media-playback');
+const pauseButton = $('pause-media');
 const artworkImage = $('media-artwork');
 const muteAppsButton = $('mute-apps');
 const pauseAndMuteButton = $('pause-and-mute-apps');
@@ -73,6 +74,8 @@ function renderState(state) {
   const refreshMedia = !lastState || state.owned !== live || state.active !== lastState.active;
   lastState = state;
   const undoBoth = state.mediaPaused || state.appsMuted;
+  pauseButton.textContent = state.mediaPaused ? 'Resume host media' : 'Pause host media';
+  pauseButton.setAttribute('aria-pressed', String(state.mediaPaused));
   muteAppsButton.textContent = state.appsMuted ? 'Unmute host applications' : 'Mute host applications';
   pauseAndMuteButton.textContent = undoBoth ? 'Resume and unmute host applications' : 'Pause and mute host applications';
   muteAppsButton.setAttribute('aria-pressed', String(state.appsMuted));
@@ -110,7 +113,9 @@ function renderNowPlaying(item) {
 }
 
 function updatePlaybackButton() {
-  playbackButton.disabled = !live || !nowPlaying?.id || !nowPlaying.canToggle || pauseAndMuteButton.disabled;
+  const canControlPlayer = Boolean(nowPlaying?.id && nowPlaying.canToggle);
+  playbackButton.disabled = !live || !canControlPlayer || pauseAndMuteButton.disabled;
+  pauseButton.hidden = canControlPlayer;
   const hint = $('media-hint');
   hint.hidden = Boolean(nowPlaying) && live;
   hint.textContent = nowPlaying ? 'Start a broadcast to control playback.' :
@@ -459,6 +464,7 @@ muteAppsButton.onclick = () => {
   if (live && !ending && command({type: 'mute_apps', muted: !lastState.appsMuted})) mediaStatus.hidden = true;
 };
 function setHostAppButtonsDisabled(disabled) {
+  pauseButton.disabled = disabled;
   muteAppsButton.disabled = disabled;
   pauseAndMuteButton.disabled = disabled;
   updatePlaybackButton();
@@ -472,6 +478,10 @@ function requestMediaPause(request, pendingMessage) {
 playbackButton.onclick = () => {
   const {playing, id} = nowPlaying;
   requestMediaPause({type: 'playback', id, paused: playing}, playing ? 'Sending pause…' : 'Sending play…');
+};
+pauseButton.onclick = () => {
+  const paused = !lastState.mediaPaused;
+  requestMediaPause({type: 'pause_media', paused}, paused ? 'Sending pause…' : 'Sending resume…');
 };
 pauseAndMuteButton.onclick = () => {
   const paused = !(lastState.mediaPaused || lastState.appsMuted);
