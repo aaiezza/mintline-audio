@@ -1,7 +1,7 @@
-- During a broadcast, **Show desktop / restore windows** invokes Windows Show Desktop.
-  Tap again to bring the windows back.
-- **Pause host media** is always available in the broadcast controls, including when
-  the Host media card is visible. Tap it again to resume playback.
+- **Show desktop** now minimizes Windows application windows directly. The button
+  changes to **Restore windows** once Windows confirms the change and switches
+  back when those windows are restored.
+- **Pause host media** and **Mute host applications** sit side by side again.
 
 Install the Windows x64 update, then reopen the web controller and check for
-**Mintline Audio v1.3.0** at the bottom.
+**Mintline Audio v1.3.1** at the bottom.

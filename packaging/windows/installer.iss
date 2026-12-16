@@ -1,5 +1,5 @@
 #ifndef ReleaseVersion
-  #define ReleaseVersion "1.3.0"
+  #define ReleaseVersion "1.3.1"
 #endif
 
 [Setup]
