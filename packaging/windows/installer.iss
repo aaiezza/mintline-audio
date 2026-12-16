@@ -34,6 +34,7 @@ Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\Start Mintline Audio"; Filename: "{app}\start-mintline-audio.exe"
+Name: "{group}\Find Mintline Audio iPhone Certificate"; Filename: "{app}\mintline-audio-pairing-keys.exe"; Parameters: "--locate-certificate"
 Name: "{group}\Mintline Audio Pairing Keys"; Filename: "{app}\mintline-audio-pairing-keys.exe"
 Name: "{group}\Configure Mintline Audio"; Filename: "{app}\mintline-audio.exe"; Parameters: "configure"
 Name: "{group}\Uninstall Mintline Audio"; Filename: "{uninstallexe}"
@@ -43,7 +44,7 @@ var
   HostPage: TInputQueryWizardPage;
   PairingEdit: TNewEdit;
   PairingLabel, PairingStatus: TNewStaticText;
-  RevealButton, CopyButton, OpenKeysButton: TNewButton;
+  RevealButton, CopyButton, OpenKeysButton, CertificateButton: TNewButton;
   PairingKey: String;
   KeyVisible: Boolean;
 
@@ -89,6 +90,15 @@ begin
   if not ExecAsOriginalUser(ExpandConstant('{app}\mintline-audio-pairing-keys.exe'),
       '', '', SW_SHOW, ewNoWait, Code) then
     PairingStatus.Caption := 'Open Mintline Audio Pairing Keys from the Start menu.';
+end;
+
+procedure LocateCertificate(Sender: TObject);
+var
+  Code: Integer;
+begin
+  if not ExecAsOriginalUser(ExpandConstant('{app}\mintline-audio-pairing-keys.exe'),
+      '--locate-certificate', '', SW_SHOW, ewNoWait, Code) then
+    PairingStatus.Caption := 'Find the iPhone certificate from the Start menu.';
 end;
 
 procedure PreparePairingPanel;
@@ -158,6 +168,15 @@ begin
   OpenKeysButton.Height := FieldHeight;
   OpenKeysButton.Caption := 'Open Pairing Keys';
   OpenKeysButton.OnClick := @OpenPairingKeys;
+
+  CertificateButton := TNewButton.Create(WizardForm);
+  CertificateButton.Parent := WizardForm.FinishedPage;
+  CertificateButton.Left := OpenKeysButton.Left + OpenKeysButton.Width + Gap;
+  CertificateButton.Top := OpenKeysButton.Top;
+  CertificateButton.Width := PanelWidth - OpenKeysButton.Width - Gap;
+  CertificateButton.Height := FieldHeight;
+  CertificateButton.Caption := 'Find iPhone certificate';
+  CertificateButton.OnClick := @LocateCertificate;
 end;
 
 procedure CurPageChanged(CurPageID: Integer);

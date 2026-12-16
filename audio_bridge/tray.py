@@ -6,7 +6,6 @@ import subprocess
 import sys
 import threading
 import uuid
-from importlib.metadata import version
 from pathlib import Path
 
 import pywintypes
@@ -14,6 +13,8 @@ import win32api
 import win32con
 import win32gui
 from win32com.shell import shell
+
+from . import __version__
 
 log = logging.getLogger(__name__)
 NOTIFY = win32con.WM_APP + 1
@@ -24,7 +25,7 @@ class TrayIcon:
     def __init__(self, stop_audio, go_offline):
         self.stop_audio = stop_audio
         self.go_offline = go_offline
-        self.title = f"Mintline Audio v{version('mintline-audio')}"
+        self.title = f"Mintline Audio v{__version__}"
         self.status = (False, f"{self.title} | Ready")
         self.hwnd = None
         self.branded = False

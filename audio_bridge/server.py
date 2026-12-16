@@ -12,6 +12,7 @@ from pathlib import Path
 
 from aiohttp import WSMsgType, web
 
+from . import __version__
 from .config import authorized
 from .discovery import LanRegistry
 from .media import SimulatedMedia
@@ -143,6 +144,7 @@ async def metadata(request):
             id=config["id"],
             name=config["name"],
             simulated=request.app[SESSION].simulated,
+            app_version=__version__,
             active=request.app[SESSION].active,
             servers=request.app[REGISTRY].servers(),
         )

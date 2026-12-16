@@ -25,7 +25,10 @@ try {
   $launcher = "$env:ProgramFiles\Mintline Audio\start-mintline-audio.exe"
   $startShortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Mintline Audio\Start Mintline Audio.lnk'
   if (-not (Test-Path $startShortcut)) { throw 'Start Mintline Audio shortcut was not installed' }
+  $certShortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Mintline Audio\Find Mintline Audio iPhone Certificate.lnk'
+  if (-not (Test-Path $certShortcut)) { throw 'Find iPhone Certificate shortcut was not installed' }
   $shell = New-Object -ComObject WScript.Shell
+  if ($shell.CreateShortcut($certShortcut).Arguments -ne '--locate-certificate') { throw 'Find iPhone Certificate shortcut uses the wrong command' }
   if ($shell.CreateShortcut($startShortcut).TargetPath -ne $launcher) { throw 'Start shortcut targets the wrong executable' }
   $keyApp = "$env:ProgramFiles\Mintline Audio\mintline-audio-pairing-keys.exe"
   $keyShortcut = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Mintline Audio\Mintline Audio Pairing Keys.lnk'
@@ -86,7 +89,7 @@ atomic_json(Path(os.environ["INTERCOM_PAIRING_FIXTURE"]) / "config.json", config
     if ($demo.HasExited) { throw 'Installed demo exited before uninstall test' }
     try {
       $response = Invoke-RestMethod 'http://127.0.0.1:18080/api/servers' -TimeoutSec 1
-      if ($response.simulated) { $ready = $true; break }
+      if ($response.simulated -and $response.app_version -and $response.app_version -ne 'dev') { $ready = $true; break }
     } catch {
       Start-Sleep -Milliseconds 250
     }
@@ -116,5 +119,6 @@ if (Test-Path $launcher) { throw 'Start Mintline Audio executable left behind' }
 if (Test-Path $startShortcut) { throw 'Start Mintline Audio shortcut left behind' }
 if (Test-Path $keyApp) { throw 'Pairing Keys executable left behind' }
 if (Test-Path $keyShortcut) { throw 'Pairing Keys shortcut left behind' }
+if (Test-Path $certShortcut) { throw 'Find iPhone Certificate shortcut left behind' }
 if (Test-Path "$env:ProgramFiles\Mintline Audio\_internal\win32\servicemanager.pyd") { throw 'Service extension left behind' }
 Write-Host 'Installer/service/uninstaller smoke test passed.'

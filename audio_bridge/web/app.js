@@ -406,6 +406,9 @@ async function loadServers() {
     const response = await fetch('/api/servers');
     if (!response.ok) throw new Error('Host unavailable');
     const metadata = await response.json();
+    const version = $('app-version');
+    version.hidden = !metadata.app_version;
+    version.textContent = metadata.app_version ? `Mintline Audio v${metadata.app_version}` : '';
     $('servers').replaceChildren();
     const hosts = [{id: metadata.id, name: metadata.name, url: location.origin, current: true}, ...metadata.servers];
     for (const host of hosts) {

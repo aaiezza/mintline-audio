@@ -24,7 +24,7 @@
     </section>
     <section id="pair-section" aria-labelledby="pair-title">
       <h2 id="pair-title">Authorize this controller</h2>
-      <p class="hint">Enter the pairing key displayed during Windows host setup.</p>
+      <p class="hint">Find the key on the Windows Setup finish page or in Mintline Audio Pairing Keys.</p>
       <form id="pair-form"><label for="token">Pairing key</label><input id="token" type="password" autocomplete="off" spellcheck="false" required><button id="pair-button">Pair with host</button></form>
     </section>
     <section id="session-section" hidden aria-labelledby="session-title">
@@ -61,7 +61,7 @@
       <label class="mixer-preference">Default mixer output<select id="mixer-output"><option value="">Follow host speakers</option></select></label>
       <div id="mixer"></div>
     </section>
-    <footer>On Windows, use Stop audio in the Mintline Audio tray menu.<br>Keep this page open and your iPhone awake during a session.</footer>
+    <footer>On Windows, use Stop audio in the Mintline Audio tray menu.<br>Keep this page open and your iPhone awake during a session.<br><span id="app-version" hidden></span></footer>
   </main>
 </body>
 </html>
