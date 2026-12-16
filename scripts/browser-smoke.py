@@ -42,13 +42,22 @@ async def main():
     config, token = new_config("Simulated Windows host", 8443, "192.168.1.4")
     mixer = SimulatedMixer()
     before = mixer.controls()
+    desktop_shown = False
+
+    def toggle_desktop(still_owned):
+        nonlocal desktop_shown
+        assert still_owned()
+        desktop_shown = not desktop_shown
+
     with tempfile.TemporaryDirectory() as directory:
         data = Path(directory)
         generate(data, "127.0.0.1")
         certificate = data / "server.pem"
         tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         tls.load_cert_chain(certificate, data / "server-key.pem")
-        app = create_app(config, mixer, data, simulated=True, discovery=False)
+        app = create_app(
+            config, mixer, data, simulated=True, discovery=False, desktop_toggle=toggle_desktop
+        )
         app[SESSION].media.artwork = ("image/png", (WEB / "icon-192.png").read_bytes())
         server = TestServer(app)
         await server.start_server(ssl=tls)
@@ -77,6 +86,7 @@ async def main():
             await page.locator("#token").fill(token)
             await page.locator("#pair-button").click()
             await page.locator("#start").wait_for(state="visible")
+            await expect(page.locator("#desktop-toggle")).to_be_hidden()
             await expect(page.locator("#app-version")).to_have_text(
                 re.compile(r"Mintline Audio v.+")
             )
@@ -124,6 +134,13 @@ async def main():
             await page.locator("#live-controls").wait_for(state="visible")
             assert app[SESSION].active
             assert not app[SESSION].host_mic_enabled
+            desktop = page.get_by_role("button", name="Show desktop / restore windows")
+            await desktop.click()
+            await expect(desktop).to_be_enabled()
+            assert desktop_shown and app[SESSION].active
+            await desktop.click()
+            await expect(desktop).to_be_enabled()
+            assert not desktop_shown and app[SESSION].active
             await expect(page.locator("#mic-toggle")).to_have_text("Unmute my microphone")
             await page.locator("#host-mic-toggle").click()
             await expect(page.locator("#host-mic-toggle")).to_have_text("Turn host microphone off")
@@ -165,7 +182,7 @@ async def main():
             await expect(page.locator("#media-title")).to_have_text("Demo track")
             await expect(page.locator("#media-artist")).to_have_text("Demo artist")
             await expect(page.locator("#media-artwork")).to_be_visible()
-            await expect(page.locator("#pause-media")).to_be_hidden()
+            await expect(page.locator("#pause-media")).to_be_visible()
             await page.get_by_role("button", name="Pause", exact=True).click()
             await expect(page.locator("#media-status")).to_have_text(
                 "Pause sent to the host media player."
@@ -224,7 +241,7 @@ async def main():
             app[SESSION].media.artwork = None
             await expect(page.locator("#media-title")).to_have_text("Another demo track")
             await expect(page.locator("#now-playing")).to_be_visible()
-            await expect(page.locator("#pause-media")).to_be_hidden()
+            await expect(page.locator("#pause-media")).to_be_visible()
             await expect(page.locator("#media-artwork")).to_be_hidden()
             await page.locator("#mute-all").click()
             await page.get_by_role("button", name="Unmute Demo speakers", exact=True).wait_for()

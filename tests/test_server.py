@@ -142,6 +142,35 @@ async def test_second_controller_cannot_control_or_disconnect_first(host):
     await wait_idle(host[0])
 
 
+async def test_show_desktop_toggles_only_for_the_broadcast_owner(tmp_path):
+    config, token = new_config("Test host", 8443, "192.168.1.4")
+    mixer = SimulatedMixer()
+    changes = []
+
+    def toggle(still_owned):
+        assert still_owned()
+        changes.append(not changes[-1] if changes else True)
+
+    app = create_app(
+        config, mixer, tmp_path, simulated=True, discovery=False, desktop_toggle=toggle
+    )
+    async with TestServer(app) as server, ClientSession() as client:
+        host = (server, client, token, mixer)
+        async with await connect(host) as owner, await connect(host) as observer:
+            await owner.send_json(dict(type="toggle_desktop"))
+            assert (await owner.receive_json(timeout=2))["type"] == "error"
+            await owner.send_json(dict(type="start"))
+            assert (await owner.receive_json(timeout=2))["canToggleDesktop"]
+            await observer.send_json(dict(type="toggle_desktop"))
+            assert (await observer.receive_json(timeout=2))["type"] == "error"
+            assert changes == []
+            for _ in range(2):
+                await owner.send_json(dict(type="toggle_desktop"))
+                assert await owner.receive_json(timeout=2) == dict(type="desktop_toggled")
+            assert changes == [True, False]
+            assert app[SESSION].active
+
+
 async def test_now_playing_shows_locally_paused_media_and_targets_the_displayed_player(host):
     server, _, _, _ = host
     media = server.app[SESSION].media

@@ -134,6 +134,7 @@ def service_stop_thread(loop, events):
 def serve(args):
     if os.name != "nt":
         raise SystemExit("The audio host requires Windows. Use 'demo' for simulated development.")
+    from .desktop import desktop_status, toggle_desktop
     from .media import WindowsMedia
     from .routing import WindowsRouter
     from .windows import WindowsMixer
@@ -161,7 +162,12 @@ def serve(args):
     context.load_cert_chain(args.directory / "server.pem", args.directory / "server-key.pem")
     mixer = WindowsMixer()
     app = create_app(
-        config, mixer, args.directory, router=WindowsRouter(mixer), media=WindowsMedia()
+        config,
+        mixer,
+        args.directory,
+        router=WindowsRouter(mixer),
+        media=WindowsMedia(),
+        desktop_toggle=toggle_desktop,
     )
 
     async def start_keyboard(app):
@@ -199,8 +205,6 @@ def serve(args):
 
     app.on_startup.append(start_keyboard)
     if args.stop_event:
-        from .desktop import desktop_status
-
         app.cleanup_ctx.append(desktop_status)
     else:
         print(f"Authorized audio host: https://{config['host_ip']}:{config['port']}")

@@ -1,10 +1,30 @@
-"""Local tray controls alongside the Windows microphone privacy indicator."""
+"""Windows desktop and notification-area controls."""
 
 import asyncio
 
 from aiohttp.web_runner import GracefulExit
 
 from .server import CONTROLLERS, SESSION, emergency_stop
+
+
+def toggle_desktop(still_owned):
+    import pythoncom
+    from pywintypes import com_error
+    from win32com.client import Dispatch
+
+    pythoncom.CoInitialize()
+    try:
+        explorer = Dispatch("Shell.Application")
+        try:
+            if not still_owned():
+                raise ValueError("The broadcast ended before the desktop command could be sent.")
+            explorer.ToggleDesktop()
+        finally:
+            del explorer
+    except com_error as error:
+        raise ValueError("Windows Explorer could not toggle the desktop.") from error
+    finally:
+        pythoncom.CoUninitialize()
 
 
 async def desktop_status(app):

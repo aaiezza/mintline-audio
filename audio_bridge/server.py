@@ -8,6 +8,7 @@ import logging
 import re
 import time
 from collections import defaultdict, deque
+from collections.abc import Callable
 from pathlib import Path
 
 from aiohttp import WSMsgType, web
@@ -27,6 +28,7 @@ REGISTRY = web.AppKey("registry", LanRegistry)
 LIMITER = web.AppKey("limiter", dict)
 SOCKETS = web.AppKey("sockets", set)
 CONTROLLERS = web.AppKey("controllers", dict)
+DESKTOP_TOGGLE = web.AppKey[Callable[[Callable[[], bool]], None]]("desktop_toggle")
 PAIRING_COOKIE = "__Host-mintline-audio"
 PAIRING_LIFETIME = 365 * 24 * 60 * 60
 PAIRING_COOKIE_OPTIONS = dict(secure=True, httponly=True, samesite="Strict")
@@ -128,6 +130,7 @@ def state(app, owner=None):
         devices=session.mixer.audio_devices(),
         streamDevices=dict(input=session.devices[0], output=session.devices[1]),
         hostMicEnabled=session.host_mic_enabled,
+        canToggleDesktop=DESKTOP_TOGGLE in app,
         mediaPaused=session.paused_player is not None,
         appsMuted=bool(session.muted_apps),
         routes=[session.router.public(item) for item in session.router.snapshot()]
@@ -343,6 +346,20 @@ async def websocket(request):
                         await ws.send_json(state(request.app, ws))
                     await ws.send_json(result)
                     continue
+                elif action == "toggle_desktop" and session.owner is ws:
+                    toggle = request.app.get(DESKTOP_TOGGLE)
+                    if toggle is None:
+                        raise ValueError("Show desktop is unavailable on this host.")
+                    result = dict(type="desktop_toggled")
+                    try:
+                        await asyncio.to_thread(
+                            toggle, lambda: session.owner is ws and not ws.closed
+                        )
+                    except ValueError as error:
+                        result["error"] = str(error)
+                    if session.owner is ws and not ws.closed:
+                        await ws.send_json(result)
+                    continue
                 elif action == "devices" and session.owner is ws:
                     result = {"devicesChanged": True}
                     try:
@@ -407,7 +424,17 @@ async def emergency_stop(app):
         log.error("Restoration needs attention: %s", errors)
 
 
-def create_app(config, mixer, directory, simulated=False, discovery=True, router=None, media=None):
+def create_app(
+    config,
+    mixer,
+    directory,
+    simulated=False,
+    discovery=True,
+    router=None,
+    media=None,
+    *,
+    desktop_toggle=None,
+):
     app = web.Application(middlewares=[security], client_max_size=8192)
     app[CONFIG] = config
     if router is None and simulated:
@@ -419,6 +446,8 @@ def create_app(config, mixer, directory, simulated=False, discovery=True, router
     app[LIMITER] = defaultdict(deque)
     app[SOCKETS] = set()
     app[CONTROLLERS] = {}
+    if desktop_toggle is not None:
+        app[DESKTOP_TOGGLE] = desktop_toggle
     app.router.add_get("/", static_file)
     app.router.add_get("/api/servers", metadata)
     app.router.add_get("/api/state", get_state)

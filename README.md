@@ -198,8 +198,8 @@ same Windows PC address selected in Setup.
 ### The host media card is missing
 
 After pairing, **Host media** appears when Windows reports a playing or paused session.
-Start a broadcast to use **Play** and **Pause**. If the card cannot control playback,
-use **Pause host media** in the broadcast controls. It asks Windows to pause the
+Start a broadcast to use **Play** and **Pause**. **Pause host media** is always
+available in the broadcast controls. It asks Windows to pause the
 current player and reports if Windows cannot do so. After upgrading, close and reopen
 the iPhone Home Screen app and check the version at the bottom.
 
@@ -224,7 +224,7 @@ See [MDN's microphone security requirements](https://developer.mozilla.org/en-US
 
 When Windows reports a player, **Host media** shows the title, artist, and album art
 or video thumbnail when available. Start a broadcast to use **Play** or **Pause**.
-The **Pause host media** fallback changes to **Resume host media** after it pauses
+The separate **Pause host media** button changes to **Resume host media** after it pauses
 a player. It leaves application mute settings untouched.
 
 **Mute host applications** changes to **Unmute host applications** after it mutes the
@@ -234,6 +234,10 @@ Use **Pause and mute host applications** to do both in one tap. Tap it again to 
 whichever changes are active. If the player cannot pause, the apps still mute and the
 controller reports the playback issue. Playback stays paused on disconnect until someone
 resumes it from the player.
+
+Use **Show desktop / restore windows** during a broadcast to reveal the Windows
+desktop. Tap the same button again to bring your windows back. It uses Windows’
+Show Desktop action, so you can also restore the windows with **Win+D** at the host.
 
 **Mute host applications** keeps intercom playback available through the PC speakers.
 **Mute all host channels** includes the host microphone and speakers. Unmute

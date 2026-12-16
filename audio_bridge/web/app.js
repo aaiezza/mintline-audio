@@ -9,6 +9,7 @@ const artworkImage = $('media-artwork');
 const muteAppsButton = $('mute-apps');
 const pauseAndMuteButton = $('pause-and-mute-apps');
 const mediaStatus = $('media-status');
+const desktopButton = $('desktop-toggle');
 const networkHint = 'Are you on the same network as the host? Check that Mintline Audio is running on Windows.';
 const hostConnectionError = `Could not reach the host. ${networkHint}`;
 const hostListError = `Could not load the host list. ${networkHint}`;
@@ -87,6 +88,7 @@ function renderState(state) {
   $('session-section').hidden = false;
   $('mixer-section').hidden = false;
   $('live-controls').hidden = !live;
+  desktopButton.hidden = !state.canToggleDesktop;
   $('start-audio-options').hidden = live;
   $('start-audio-options').disabled = starting;
   $('start').hidden = live;
@@ -115,7 +117,6 @@ function renderNowPlaying(item) {
 function updatePlaybackButton() {
   const canControlPlayer = Boolean(nowPlaying?.id && nowPlaying.canToggle);
   playbackButton.disabled = !live || !canControlPlayer || pauseAndMuteButton.disabled;
-  pauseButton.hidden = canControlPlayer;
   const hint = $('media-hint');
   hint.hidden = Boolean(nowPlaying) && live;
   hint.textContent = nowPlaying ? 'Start a broadcast to control playback.' :
@@ -166,6 +167,7 @@ async function releaseAudio() {
   ending = false;
   switching = false;
   $('mic-toggle').disabled = false;
+  desktopButton.disabled = false;
   setHostAppButtonsDisabled(false);
   renderNowPlaying(null);
   mediaStatus.hidden = true;
@@ -293,7 +295,11 @@ async function pair(token, restoring = false) {
         mediaStatus.textContent = [playback, mixer].filter(Boolean).join(' ');
         mediaStatus.hidden = false;
         if (live && !ending) command({type: 'now_playing'});
+      } else if (message.type === 'desktop_toggled') {
+        desktopButton.disabled = false;
+        if (message.error) notice(message.error);
       } else if (message.type === 'error') {
+        desktopButton.disabled = false;
         setHostAppButtonsDisabled(false);
         mediaStatus.hidden = true;
         notice(message.message);
@@ -460,6 +466,9 @@ $('start').onclick = start;
 $('end').onclick = () => end(false);
 $('end-keep').onclick = () => end(true);
 $('mute-all').onclick = () => command({type: 'mute_all'});
+desktopButton.onclick = () => {
+  if (live && !ending && command({type: 'toggle_desktop'})) desktopButton.disabled = true;
+};
 muteAppsButton.onclick = () => {
   if (live && !ending && command({type: 'mute_apps', muted: !lastState.appsMuted})) mediaStatus.hidden = true;
 };
