@@ -47,8 +47,11 @@ import os
 from pathlib import Path
 from audio_bridge.config import atomic_json, new_config
 from audio_bridge.pairing import protect_key
+from audio_bridge.service import settings
 
-config, _ = new_config("Test host", 8443, "192.168.50.20")
+installed = settings()
+config, _ = new_config(installed["HostName"], installed["Port"], installed["HostIp"])
+config["dns_names"] = [installed["HostDns"]] if installed["HostDns"] else []
 protect_key(config, "fake-key-for-Windows-installer-smoke-test")
 atomic_json(Path(os.environ["INTERCOM_PAIRING_FIXTURE"]) / "config.json", config)
 '@ | python -
@@ -70,6 +73,23 @@ finally:
 raise SystemExit(0 if key == "fake-key-for-Windows-installer-smoke-test" else 1)
 '@ | python -
   if ($LASTEXITCODE -ne 0) { throw 'Setup copied a different pairing key' }
+  @'
+import os
+import subprocess
+from pathlib import Path
+
+from audio_bridge.locking import HostLock
+
+directory = Path(os.environ["INTERCOM_PAIRING_FIXTURE"])
+exe = Path(os.environ["ProgramFiles"]) / "Mintline Audio" / "mintline-audio.exe"
+with HostLock(directory):
+    result = subprocess.run(
+        [exe, "--directory", directory, "configure"],
+        input="\n", text=True, capture_output=True, timeout=25, check=True,
+    )
+assert "Host URL: https://" in result.stdout
+'@ | python -
+  if ($LASTEXITCODE -ne 0) { throw 'Configure could not show the URL while the host lock was held' }
   Remove-Item $keyDirectory -Recurse -Force
   & $exe --help
   if ($LASTEXITCODE -ne 0) { throw 'Frozen executable does not start' }

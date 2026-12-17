@@ -28,6 +28,7 @@ RestartApplications=no
 SetupLogging=yes
 
 [Files]
+Source: "pairing-icons\pairing-*.png"; Flags: dontcopy noencryption
 Source: "..\..\dist\mintline-audio\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\docs\images\pairing-keys-*.png"; DestDir: "{app}\docs\images"; Flags: ignoreversion
@@ -46,7 +47,8 @@ var
   HostPage: TInputQueryWizardPage;
   PairingEdit: TNewEdit;
   PairingLabel, PairingStatus: TNewStaticText;
-  RevealButton, CopyButton, OpenKeysButton, CertificateButton: TNewButton;
+  RevealButton, CopyButton: TBitmapButton;
+  OpenKeysButton, CertificateButton: TNewButton;
   PairingKey: String;
   KeyVisible: Boolean;
 
@@ -59,13 +61,14 @@ procedure ShowPairingKey;
 begin
   if KeyVisible then begin
     PairingEdit.Text := PairingKey;
-    RevealButton.Caption := Chr($ED1A);
-    RevealButton.Hint := 'Hide pairing key';
+    RevealButton.PngImage.LoadFromFile(ExpandConstant('{tmp}\pairing-hide.png'));
+    RevealButton.Caption := 'Hide pairing key';
   end else begin
     PairingEdit.Text := StringOfChar(Chr($2022), Length(PairingKey));
-    RevealButton.Caption := Chr($E890);
-    RevealButton.Hint := 'Show pairing key';
+    RevealButton.PngImage.LoadFromFile(ExpandConstant('{tmp}\pairing-show.png'));
+    RevealButton.Caption := 'Show pairing key';
   end;
+  RevealButton.Hint := RevealButton.Caption;
 end;
 
 procedure TogglePairingKey(Sender: TObject);
@@ -112,7 +115,11 @@ begin
   PanelWidth := WizardForm.FinishedLabel.Width;
   ButtonWidth := ScaleX(32);
   Gap := ScaleX(5);
-  FieldHeight := ScaleY(24);
+  FieldHeight := ScaleY(30);
+
+  ExtractTemporaryFile('pairing-show.png');
+  ExtractTemporaryFile('pairing-hide.png');
+  ExtractTemporaryFile('pairing-copy.png');
 
   PairingLabel := TNewStaticText.Create(WizardForm);
   PairingLabel.Parent := WizardForm.FinishedPage;
@@ -124,31 +131,34 @@ begin
   PairingEdit := TNewEdit.Create(WizardForm);
   PairingEdit.Parent := WizardForm.FinishedPage;
   PairingEdit.Left := LeftEdge;
-  PairingEdit.Top := TopEdge;
+  PairingEdit.Top := TopEdge + ScaleY(3);
   PairingEdit.Width := PanelWidth - 2 * (ButtonWidth + Gap);
-  PairingEdit.Height := FieldHeight;
+  PairingEdit.Height := ScaleY(24);
   PairingEdit.ReadOnly := True;
 
-  RevealButton := TNewButton.Create(WizardForm);
+  RevealButton := TBitmapButton.Create(WizardForm);
   RevealButton.Parent := WizardForm.FinishedPage;
   RevealButton.Left := PairingEdit.Left + PairingEdit.Width + Gap;
   RevealButton.Top := TopEdge;
   RevealButton.Width := ButtonWidth;
   RevealButton.Height := FieldHeight;
-  RevealButton.Font.Name := 'Segoe Fluent Icons';
-  RevealButton.Font.Size := 11;
+  RevealButton.Stretch := True;
+  RevealButton.Cursor := crHand;
+  RevealButton.TabStop := True;
   RevealButton.ShowHint := True;
   RevealButton.OnClick := @TogglePairingKey;
 
-  CopyButton := TNewButton.Create(WizardForm);
+  CopyButton := TBitmapButton.Create(WizardForm);
   CopyButton.Parent := WizardForm.FinishedPage;
   CopyButton.Left := RevealButton.Left + ButtonWidth + Gap;
   CopyButton.Top := TopEdge;
   CopyButton.Width := ButtonWidth;
   CopyButton.Height := FieldHeight;
-  CopyButton.Font.Name := 'Segoe Fluent Icons';
-  CopyButton.Font.Size := 11;
-  CopyButton.Caption := Chr($E8C8);
+  CopyButton.Stretch := True;
+  CopyButton.Cursor := crHand;
+  CopyButton.TabStop := True;
+  CopyButton.Caption := 'Copy pairing key';
+  CopyButton.PngImage.LoadFromFile(ExpandConstant('{tmp}\pairing-copy.png'));
   CopyButton.Hint := 'Copy pairing key';
   CopyButton.ShowHint := True;
   CopyButton.OnClick := @CopyPairingKey;
@@ -185,10 +195,13 @@ procedure CurPageChanged(CurPageID: Integer);
 var
   Code: Integer;
   Output: TExecOutput;
+  Address: String;
 begin
   if (CurPageID <> wpFinished) or WizardSilent then Exit;
   PreparePairingPanel;
-  WizardForm.FinishedLabel.Caption := 'Setup is complete. Use the pairing key to connect your phone.';
+  Address := HostPage.Values[2];
+  if Address = '' then Address := HostPage.Values[1];
+  WizardForm.FinishedLabel.Caption := 'Open https://' + Address + ':' + HostPage.Values[4] + ' on your phone.';
   WizardForm.FinishedLabel.Height := ScaleY(30);
   Code := 1;
   if ExecAndCaptureOutput(ExpandConstant('{app}\mintline-audio.exe'), 'installer-pairing-key',

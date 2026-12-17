@@ -182,11 +182,21 @@ curl.exe -k --noproxy "*" --connect-timeout 3 --max-time 6 https://192.168.50.20
   rule to the local subnet. Connect the iPhone to the same LAN and check for guest Wi-Fi
   isolation if the rule and Windows profile are correct.
 - **The iPhone reaches the IP, but the DNS name fails.** Check that the iPhone's Wi-Fi DNS
-  server resolves your configured alias to the PC’s IP address. The IP URL can be used directly.
+  server resolves your configured alias to the PC’s IP address. The IP URL can be used directly. If the hostname works on the iPhone, save that URL.
 - **Safari shows a certificate warning.** Verify that full trust is enabled for the current
   **Mintline Audio private CA** in **Settings → General → About → Certificate Trust Settings**.
   The `-k` flag above checks the Windows HTTPS listener while skipping certificate
   verification for that one request. Safari still needs the trusted root certificate.
+
+### Configure closes right after launch
+
+In Mintline Audio 1.3.3 and later, **Configure Mintline Audio** shows the host URLs even
+while the service is running. If Setup has pending changes, stop **Mintline Audio**
+from the tray or Windows Services, open **Configure Mintline Audio**, and start the service
+again after saving. Changing the HTTPS port alone keeps the current iPhone certificate.
+
+If another program is listening on the chosen address and port, select an unused port
+during Setup. Use the new port in the controller URL.
 
 ### The DNS name shows a certificate warning
 
@@ -341,7 +351,7 @@ not URLs or access logs. Audio is streamed in memory and is not recorded to disk
 
 ## Development and validation
 
-The web controller bundles a local subset of Lucide icons. [Icon licenses](audio_bridge/web/control-icons.LICENSE.txt)
+The web controller and installer bundle Lucide icons. [Icon licenses](audio_bridge/web/control-icons.LICENSE.txt)
 
 Python 3.11+ and Node 22+ are enough for the core test suites. On Linux/macOS:
 

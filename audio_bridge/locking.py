@@ -3,6 +3,10 @@
 import os
 
 
+class HostLockBusy(RuntimeError):
+    pass
+
+
 class HostLock:
     def __init__(self, directory):
         directory.mkdir(parents=True, exist_ok=True)
@@ -26,7 +30,7 @@ class HostLock:
                 fcntl.flock(self.file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as error:
             self.file.close()
-            raise RuntimeError(
+            raise HostLockBusy(
                 "Another host or setup command is using this configuration"
             ) from error
         return self

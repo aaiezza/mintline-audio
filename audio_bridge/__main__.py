@@ -10,6 +10,7 @@ import os
 import socket
 import ssl
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -20,7 +21,7 @@ from .audio import AudioStream
 from .backend import SimulatedMixer
 from .certificates import generate
 from .config import atomic_json, default_directory, new_config
-from .locking import HostLock
+from .locking import HostLock, HostLockBusy
 from .server import create_app, emergency_stop
 
 
@@ -144,14 +145,7 @@ def serve(args):
     if args.stop_event:
         from .service import settings
 
-        machine = settings()
-        expected_dns = [machine["HostDns"]] if machine["HostDns"] else []
-        if (
-            config["host_ip"] != machine["HostIp"]
-            or config["port"] != machine["Port"]
-            or config["name"] != machine["HostName"]
-            or config.get("dns_names", []) != expected_dns
-        ):
+        if not host_settings_match(config, registered_host(settings())):
             raise RuntimeError(
                 "Host configuration differs from installer settings. Stop the "
                 "service and open Configure Mintline Audio to apply the settings."
@@ -238,43 +232,66 @@ def run_host(args):
         handler.close()
 
 
+def registered_host(values):
+    return {
+        "host_ip": values["HostIp"],
+        "dns_names": [values["HostDns"]] if values["HostDns"] else [],
+        "name": values["HostName"],
+        "port": values["Port"],
+    }
+
+
+def host_settings_match(config, expected):
+    return all(
+        config.get(key, [] if key == "dns_names" else None) == value
+        for key, value in expected.items()
+    )
+
+
 def configure(args):
     from .pairing import installed_owner_settings
 
-    values = installed_owner_settings()
-    if not (args.directory / "config.json").exists():
-        args.host_ip, args.name, args.port = values["HostIp"], values["HostName"], values["Port"]
-        args.dns_name = [values["HostDns"]] if values["HostDns"] else []
-        setup(args, show_key=False)
-    else:
-        config = load_config(args.directory)
-        names = [values["HostDns"]] if values["HostDns"] else []
-        if (
-            config["host_ip"] != values["HostIp"]
-            or config.get("dns_names", []) != names
-            or config["name"] != values["HostName"]
-            or config["port"] != values["Port"]
-        ):
-            print(
-                "Setup has new host settings. Updating them renews the TLS certificate; "
-                "install/trust the new iphone-root-ca.cer on your iPhone."
-            )
-            if input("Apply these settings? Type YES: ").strip() != "YES":
-                raise SystemExit(
-                    "No changes applied. Re-run Setup with existing settings "
-                    "or Configure again to apply the new settings."
-                )
-            generate(args.directory, values["HostIp"], names)
-            config.update(
-                host_ip=values["HostIp"],
-                dns_names=names,
-                name=values["HostName"],
-                port=values["Port"],
-            )
-            atomic_json(args.directory / "config.json", config)
-        print(f"Existing host setup retained: https://{config['host_ip']}:{config['port']}")
+    path = args.directory / "config.json"
+    expected = registered_host(installed_owner_settings())
+    config = load_config(args.directory) if path.is_file() else None
+    if config is None or not host_settings_match(config, expected):
+        try:
+            with HostLock(args.directory):
+                # An installer or another Configure window may have completed while we started.
+                expected = registered_host(installed_owner_settings())
+                config = load_config(args.directory) if path.is_file() else None
+                if config is None:
+                    args.host_ip = expected["host_ip"]
+                    args.name = expected["name"]
+                    args.port = expected["port"]
+                    args.dns_name = expected["dns_names"]
+                    setup(args, show_key=False)
+                elif not host_settings_match(config, expected):
+                    renew = (
+                        config["host_ip"] != expected["host_ip"]
+                        or config.get("dns_names", []) != expected["dns_names"]
+                    )
+                    print("Setup has new host settings.")
+                    if renew:
+                        print("Trust the new iphone-root-ca.cer after this change.")
+                    if input("Apply these settings? Type YES: ").strip() != "YES":
+                        raise SystemExit("No changes applied.")
+                    if renew:
+                        generate(args.directory, expected["host_ip"], expected["dns_names"])
+                    config.update(expected)
+                    atomic_json(path, config)
+        except HostLockBusy as error:
+            raise RuntimeError(
+                "Stop the Mintline Audio service from the Windows tray or Services, "
+                "then reopen Configure Mintline Audio. Start the service again after saving."
+            ) from error
+    if config is not None:
+        print(f"Host URL: https://{config['host_ip']}:{config['port']}")
+        for name in config.get("dns_names", []):
+            print(f"DNS URL: https://{name}:{config['port']}")
+        print(f"iPhone trust certificate: {args.directory / 'iphone-root-ca.cer'}")
     print("View or copy your key on the Setup completion screen or in Mintline Audio Pairing Keys.")
-    input("Transfer iphone-root-ca.cer to your iPhone. Press Enter to close. ")
+    input("Press Enter to close. ")
 
 
 def demo(args):
@@ -393,14 +410,21 @@ def main():
         except Exception:
             raise SystemExit(1) from None
         return
+    if args.command == "configure":
+        try:
+            configure(args)
+        except (OSError, RuntimeError, ValueError, SystemExit) as error:
+            print(f"Configure Mintline Audio: {error}", file=sys.stderr)
+            if sys.stdin.isatty():
+                input("Press Enter to close. ")
+            raise SystemExit(1) from None
+        return
     lock_directory = args.directory / "demo" if args.command == "demo" else args.directory
     with HostLock(lock_directory):
         if args.command == "setup":
             setup(args)
         elif args.command == "demo":
             demo(args)
-        elif args.command == "configure":
-            configure(args)
         elif args.command == "rotate-key":
             from .pairing import rotate_key
 
