@@ -1,6 +1,6 @@
-- The phone and host audio controls use icons that change with mute state.
-- Playback, desktop, and disconnect controls pair icons with shorter labels.
-- Mixer mute and refresh controls use compact icons with accessible names.
+- Configure Mintline Audio shows the host URLs while the service is running.
+  If settings need a change, Configure keeps the stop-and-restart instructions visible.
+- Changing the HTTPS port alone keeps the existing iPhone certificate.
+- The Setup finish page shows the controller URL and uses image-based pairing-key buttons.
 
-Install the Windows x64 update, then reopen the web controller and check for
-**Mintline Audio v1.3.2** at the bottom.
+Download the Windows x64 installer and use the HTTPS URL shown on the final Setup page.
